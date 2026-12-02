@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT 페스티벌 아이템 분석</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #e3e1da;
+    --accent: #2f5bd3; --codex: #0f8a6a; --cursor: #7a4fd6; --claude: #c4622d;
+    --chip: #eef1fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #16181c; --card: #1f2227; --ink: #e8e9eb; --muted: #a0a6b0; --line: #30343b;
+      --accent: #7ea0ff; --codex: #3cc79f; --cursor: #ab8bff; --claude: #f09a6a; --chip: #262b36; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    word-break: keep-all; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 20px 80px; }
+  header h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -0.5px; }
+  header p { color: var(--muted); margin: 0; }
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 10px; align-items: center;
+    margin: 28px 0 8px; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .node b { display: block; font-size: 15px; }
+  .node span { color: var(--muted); font-size: 13px; }
+  .node.codex { border-top: 4px solid var(--codex); }
+  .node.cursor { border-top: 4px solid var(--cursor); }
+  .node.claude { border-top: 4px solid var(--claude); }
+  .stack { display: grid; gap: 10px; }
+  .arrow { color: var(--muted); font-size: 22px; text-align: center; }
+  nav { display: flex; gap: 6px; margin: 28px 0 0; border-bottom: 1px solid var(--line); position: sticky; top: 0;
+    background: var(--bg); padding-top: 8px; z-index: 2; }
+  nav button { font: inherit; font-size: 15px; background: none; border: 0; padding: 10px 16px; cursor: pointer;
+    color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  nav button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-color: var(--accent); }
+  nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  section[role="tabpanel"] { padding-top: 24px; }
+  section[hidden] { display: none; }
+  h2 { font-size: 22px; margin: 36px 0 12px; letter-spacing: -0.3px; }
+  h2:first-child { margin-top: 8px; }
+  .meta { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    color: #fff; vertical-align: 2px; }
+  .tag.codex { background: var(--codex); } .tag.cursor { background: var(--cursor); } .tag.claude { background: var(--claude); }
+  .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: var(--chip); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  tr.top td { font-weight: 700; }
+  .bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--accent); vertical-align: middle;
+    margin-left: 8px; opacity: .75; }
+  .note { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .cards { display: grid; gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card h3 { margin: 0 0 4px; font-size: 18px; }
+  .card .one { margin: 0 0 12px; color: var(--muted); }
+  .card dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 14px; margin: 0; font-size: 15px; }
+  .card dt { color: var(--muted); font-weight: 600; }
+  .card dd { margin: 0; }
+  .lvl { font-weight: 700; }
+  .pick { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent);
+    border-radius: 12px; padding: 16px 20px; margin: 12px 0; }
+  .pick h3 { margin: 0 0 6px; font-size: 18px; }
+  .pick p, .pick ul { margin: 6px 0; }
+  ul.clean { padding-left: 20px; margin: 8px 0; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media (max-width: 720px) {
+    .flow { grid-template-columns: 1fr; } .arrow { transform: rotate(90deg); }
+    .card dl { grid-template-columns: 1fr; } .card dt { margin-top: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>GPT 페스티벌 아이템 분석</h1>
+  <p>Orca 워크트리 두 개에서 Codex와 Cursor가 각자 아이디어를 분석하고, Claude가 main에서 합쳤습니다.</p>
+</header>
+
+<div class="flow" aria-label="작업 흐름">
+  <div class="node claude"><b>Claude · main</b><span>과제 배분 (코디네이터)</span></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="stack">
+    <div class="node codex"><b>Codex · codex-ideas</b><span>ideas-codex.md</span></div>
+    <div class="node cursor"><b>Cursor · cursor-ideas</b><span>ideas-cursor.md</span></div>
+  </div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="node claude"><b>Claude · main</b><span>머지 후 SUMMARY.md 작성</span></div>
+</div>
+
+<nav role="tablist" aria-label="문서">
+  <button role="tab" id="t-summary" aria-controls="p-summary" aria-selected="true">종합</button>
+  <button role="tab" id="t-codex" aria-controls="p-codex" aria-selected="false" tabindex="-1">Codex 분석</button>
+  <button role="tab" id="t-cursor" aria-controls="p-cursor" aria-selected="false" tabindex="-1">Cursor 분석</button>
+</nav>
+
+<!-- ============ 종합 ============ -->
+<section role="tabpanel" id="p-summary" aria-labelledby="t-summary">
+  <h2>최종 추천</h2>
+  <div class="pick">
+    <h3>1순위 · 생활 안내문을 할 일로 <span class="tag codex">Codex</span></h3>
+    <p>학교·아파트 공지를 붙여 넣으면 나에게 해당하는 마감과 준비물이 근거 문장과 함께 할 일 카드로 나옵니다.</p>
+    <ul class="clean">
+      <li>점수 합계가 가장 높고(19점), 규제 리스크가 가장 낮습니다.</li>
+      <li>데모 장면: 같은 학교 공지에서 학년만 바꾸면 할 일 카드가 바뀝니다. GPT가 "조건을 읽는다"는 게 한눈에 보입니다.</li>
+    </ul>
+  </div>
+  <div class="pick" style="border-left-color: var(--cursor)">
+    <h3>2순위 · 병원·약국 방문 전 질문 준비 비서 <span class="tag cursor">Cursor</span></h3>
+    <p>증상·병력·복용약을 말하면 의사에게 물어볼 질문 목록과 설명용 요약을 만들어 줍니다.</p>
+    <ul class="clean">
+      <li>발표 스토리와 사회적 가치가 가장 강합니다(18점).</li>
+      <li>의료 자문으로 오해받지 않도록 면책 문구와 범위 설계가 필요해, 준비할 게 1순위보다 많습니다.</li>
+    </ul>
+  </div>
+  <div class="pick" style="border-left-color: var(--claude)">
+    <h3>합치는 안 <span class="tag claude">Claude</span></h3>
+    <p>두 아이디어는 같은 엔진("문서 → 나에게 해당하는 할 일 + 근거")을 씁니다. 생활 안내문으로 MVP를 만들고, 확장 시나리오로 "진료 전 준비 체크리스트"를 보여주면 두 추천의 장점을 함께 가져갈 수 있습니다.</p>
+  </div>
+
+  <h2>전체 후보 10개 비교</h2>
+  <p class="meta">모든 점수는 높을수록 좋습니다. 두 문서의 구현 난이도 점수 방향이 반대여서 "구현 용이도(5 = 쉬움)"로 통일했습니다(Codex 점수는 6 − 원점수).</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>아이디어</th><th>출처</th><th class="num">유용성</th><th class="num">구현 용이도</th><th class="num">임팩트</th><th class="num">데모 매력도</th><th class="num">합계</th></tr></thead>
+    <tbody>
+      <tr class="top"><td>생활 안내문을 할 일로</td><td><span class="tag codex">Codex</span></td><td class="num">5</td><td class="num">4</td><td class="num">5</td><td class="num">5</td><td class="num">19<span class="bar" style="width:76px"></span></td></tr>
+      <tr class="top"><td>병원·약국 방문 전 질문 준비 비서</td><td><span class="tag cursor">Cursor</span></td><td class="num">5</td><td class="num">3</td><td class="num">5</td><td class="num">5</td><td class="num">18<span class="bar" style="width:72px"></span></td></tr>
+      <tr class="top"><td>중고거래 안전 협상·사기 징후 도우미</td><td><span class="tag cursor">Cursor</span></td><td class="num">4</td><td class="num">5</td><td class="num">4</td><td class="num">5</td><td class="num">18<span class="bar" style="width:72px"></span></td></tr>
+      <tr><td>영수증·청구서 지출 분류기</td><td><span class="tag cursor">Cursor</span></td><td class="num">5</td><td class="num">3</td><td class="num">4</td><td class="num">4</td><td class="num">16<span class="bar" style="width:64px"></span></td></tr>
+      <tr><td>냉장고 재료로 만드는 한 끼</td><td><span class="tag codex">Codex</span></td><td class="num">5</td><td class="num">3</td><td class="num">3</td><td class="num">4</td><td class="num">15<span class="bar" style="width:60px"></span></td></tr>
+      <tr><td>교대 인수인계 정리함</td><td><span class="tag codex">Codex</span></td><td class="num">4</td><td class="num">3</td><td class="num">4</td><td class="num">4</td><td class="num">15<span class="bar" style="width:60px"></span></td></tr>
+      <tr><td>가족·룸메이트 갈등 중재 코치</td><td><span class="tag cursor">Cursor</span></td><td class="num">3</td><td class="num">5</td><td class="num">3</td><td class="num">4</td><td class="num">15<span class="bar" style="width:60px"></span></td></tr>
+      <tr><td>구독 해지 문의 정리 도우미</td><td><span class="tag codex">Codex</span></td><td class="num">3</td><td class="num">3</td><td class="num">4</td><td class="num">4</td><td class="num">14<span class="bar" style="width:56px"></span></td></tr>
+      <tr><td>회의록 → 실행 항목 변환기</td><td><span class="tag cursor">Cursor</span></td><td class="num">4</td><td class="num">3</td><td class="num">4</td><td class="num">3</td><td class="num">14<span class="bar" style="width:56px"></span></td></tr>
+      <tr><td>우리 동네 분리배출 확인 도우미</td><td><span class="tag codex">Codex</span></td><td class="num">4</td><td class="num">1</td><td class="num">4</td><td class="num">5</td><td class="num">14<span class="bar" style="width:56px"></span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="note">점수는 각 에이전트가 스스로 매긴 것이라 두 문서 사이의 절대 비교는 참고용입니다.</p>
+
+  <h2>두 분석의 공통점</h2>
+  <div class="cards">
+    <div class="card"><h3>긴 비정형 텍스트 → 구조화된 행동 목록</h3><p class="one" style="margin:0">안내문→할 일, 증상→질문, 회의록→실행 항목, 인수인계 메모→할 일이 모두 같은 구조입니다. GPT가 꼭 필요한 이유가 분명하고, 텍스트 붙여넣기만으로 데모가 됩니다.</p></div>
+    <div class="card"><h3>근거 보여주기</h3><p class="one" style="margin:0">두 에이전트 모두 리스크 대책으로 내놨습니다. Codex는 원문 근거 문장을, Cursor는 "진단이 아닌 커뮤니케이션 보조"라는 범위 제한을 제시했습니다.</p></div>
+    <div class="card"><h3>개인정보</h3><p class="one" style="margin:0">거의 모든 아이디어에 공통으로 걸리는 리스크입니다. 시연은 가상 데이터로 해야 합니다.</p></div>
+  </div>
+</section>
+
+<!-- ============ Codex ============ -->
+<section role="tabpanel" id="p-codex" aria-labelledby="t-codex" hidden>
+  <p class="meta"><span class="tag codex">Codex</span> 워크트리 <code>codex-ideas</code> · 커밋 <code>3dcdeb6</code> · 원본 <a href="ideas-codex.md">ideas-codex.md</a></p>
+
+  <h2>아이디어 5개</h2>
+  <div class="cards">
+    <div class="card"><h3>1. 생활 안내문을 할 일로</h3>
+      <p class="one">학교·아파트·주민센터 안내문을 붙여 넣으면 대상, 마감, 준비물, 신청 방법을 할 일 카드로 정리한다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>학교 안내와 생활 공지를 여러 채널에서 받는 보호자와 1인 가구.</dd>
+        <dt>해결하는 문제</dt><dd>긴 공지에 흩어진 기한과 대상별 예외를 놓쳐 준비물을 빠뜨리거나 신청 기간을 넘긴다.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>서로 다른 문서 형식에서 문맥을 읽고, 대상 조건과 행동을 연결해 사용자에게 해당하는 항목을 뽑는다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">하</span> — 첫 버전은 텍스트 붙여넣기와 할 일 카드 표시로 구성할 수 있다.</dd>
+        <dt>차별점</dt><dd>카드마다 근거 문장을 붙이고, 학년이나 자격 조건이 모호하면 확인할 질문을 표시한다.</dd>
+        <dt>리스크</dt><dd>날짜나 적용 대상을 잘못 해석하면 실제 누락으로 이어질 수 있다. 날짜를 임의로 확정하지 않고 원문 표현을 함께 보여준다. 이름과 연락처가 없는 예시로 시연한다.</dd>
+      </dl></div>
+    <div class="card"><h3>2. 냉장고 재료로 만드는 한 끼</h3>
+      <p class="one">보유 재료와 조리 시간, 도구를 입력하면 오늘 해 먹을 수 있는 메뉴와 부족한 재료를 제안한다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>식재료를 소량으로 사는 자취생과 요리 초보자.</dd>
+        <dt>해결하는 문제</dt><dd>레시피를 찾은 뒤 집에 없는 재료나 도구 때문에 다시 검색하고, 남은 재료는 쓰지 못한 채 버린다.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>자유롭게 적은 재료명과 제약을 함께 해석하고, 재료를 대체할 때 조리 순서도 조정한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">중</span> — 레시피 생성은 간단하지만, 재료·도구 제약을 지켰는지 검증하는 로직이 필요하다.</dd>
+        <dt>차별점</dt><dd>사용자가 먼저 쓰고 싶은 재료를 지정하면 그 재료가 들어가는 메뉴를 우선 보여주고, 필수 구매와 선택 재료를 구분한다.</dd>
+        <dt>리스크</dt><dd>알레르기 유발 재료나 위험한 조리법을 제안할 수 있다. 시연은 검토된 레시피 범위에서 진행하고, 알레르기 안전 여부와 식재료 상태는 판정하지 않는다.</dd>
+      </dl></div>
+    <div class="card"><h3>3. 교대 인수인계 정리함</h3>
+      <p class="one">교대 직전 적은 메모를 처리 완료, 다음 근무자 할 일, 확인이 필요한 항목으로 정리한다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>카페·매장·공유공간에서 교대 근무하는 운영자와 직원.</dd>
+        <dt>해결하는 문제</dt><dd>메신저에 뒤섞인 재고, 예약, 장비 이슈를 읽고 누가 무엇을 이어서 해야 할지 파악하는 데 시간이 든다.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>축약어와 구어체가 섞인 기록에서 동일한 이슈의 여러 언급을 묶고, 최신 상태와 남은 조치를 구분한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">중</span> — 기본 변환에 더해 순서가 엇갈린 메모와 담당자가 없는 항목을 처리해야 한다.</dd>
+        <dt>차별점</dt><dd>인수인계 항목별 원문과 갱신 시점을 연결하고, 상충하는 기록은 담당자가 확인하도록 표시한다.</dd>
+        <dt>리스크</dt><dd>해결되지 않은 문제를 완료로 표시하거나 고객 정보가 노출될 수 있다. 공유 전 작성자가 승인하고, 실명·연락처를 제거한 메모를 사용한다.</dd>
+      </dl></div>
+    <div class="card"><h3>4. 구독 해지 문의 정리 도우미</h3>
+      <p class="one">사용자가 붙여 넣은 결제 내역과 안내문에서 해지 절차, 확인할 조건, 고객센터 문의 초안을 정리한다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>체험판이 유료로 전환됐거나 구독을 여러 개 관리하는 사람.</dd>
+        <dt>해결하는 문제</dt><dd>해지 조건과 자동 결제 시점이 다른 화면에 있어 무엇을 확인하고 어떻게 문의해야 할지 헷갈린다.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>결제 금액·시점과 안내문에 적힌 조건을 연결하고, 자료에 없는 사실을 확인 질문으로 바꾼다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">중</span> — 텍스트 입력으로 시작할 수 있지만, 여러 자료의 날짜와 조건이 상충하는 경우를 다뤄야 한다.</dd>
+        <dt>차별점</dt><dd>사용자가 제공한 문구에 근거해 지금 확인할 항목을 뽑고, 문의 초안에 필요한 사실만 담는다.</dd>
+        <dt>리스크</dt><dd>오래된 약관을 근거로 잘못된 결론을 낼 수 있고, 결제 내역에 개인정보가 포함될 수 있다. 환불 가능성을 단정하지 않고, 입력 전에 계정·결제 식별자를 가리도록 안내한다.</dd>
+      </dl></div>
+    <div class="card"><h3>5. 우리 동네 분리배출 확인 도우미</h3>
+      <p class="one">동네와 버릴 물건의 상태를 입력하면 해당 지자체 안내에서 맞는 배출 방법과 근거를 찾아 보여준다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>이사 온 주민과 복합 소재 포장재나 소형 생활용품을 버리는 사람.</dd>
+        <dt>해결하는 문제</dt><dd>제품명으로 검색하면 재질을 확인하기 어렵고, 다른 지역의 안내가 섞여 실제 배출 방법을 찾기 어렵다.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>"기름 묻은 치킨 상자"처럼 일상어로 적은 물건과 상태를 지자체의 품목 분류 및 조건에 연결한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">상</span> — 지역별 자료 수집과 갱신, 출처 연결, 검색 결과가 부족할 때의 처리가 필요하다.</dd>
+        <dt>차별점</dt><dd>같은 물건도 사용자가 설명한 오염 상태나 재질, 지역에 맞춰 결과가 달라지며 각 답변에서 적용한 안내를 열어볼 수 있다.</dd>
+        <dt>리스크</dt><dd>지역 또는 시행 시점이 다른 안내를 인용하면 오배출을 유도할 수 있다. 관할 지역과 출처 확인일을 표시하고, 근거가 없으면 관할 기관 안내를 보여준다.</dd>
+      </dl></div>
+  </div>
+
+  <h2>비교표 (Codex 원본 점수)</h2>
+  <p class="meta">구현 난이도는 1점이 가장 쉽고 5점이 가장 어렵습니다. 나머지는 높을수록 좋습니다.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>아이디어</th><th class="num">유용성</th><th class="num">구현 난이도</th><th class="num">임팩트</th><th class="num">데모 매력도</th></tr></thead>
+    <tbody>
+      <tr class="top"><td>생활 안내문을 할 일로</td><td class="num">5</td><td class="num">2</td><td class="num">5</td><td class="num">5</td></tr>
+      <tr><td>냉장고 재료로 만드는 한 끼</td><td class="num">5</td><td class="num">3</td><td class="num">3</td><td class="num">4</td></tr>
+      <tr><td>교대 인수인계 정리함</td><td class="num">4</td><td class="num">3</td><td class="num">4</td><td class="num">4</td></tr>
+      <tr><td>구독 해지 문의 정리 도우미</td><td class="num">3</td><td class="num">3</td><td class="num">4</td><td class="num">4</td></tr>
+      <tr><td>우리 동네 분리배출 확인 도우미</td><td class="num">4</td><td class="num">5</td><td class="num">4</td><td class="num">5</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Codex의 최종 추천</h2>
+  <div class="pick" style="border-left-color: var(--codex)">
+    <h3>생활 안내문을 할 일로</h3>
+    <p>여러 공지에서 반복되는 마감과 준비물 누락 문제를 다루고, 텍스트 입력만으로 시연할 수 있다. 학년별 기한이 다른 가상의 학교 안내문을 넣으면 사용자에게 해당하는 할 일과 근거 문장이 함께 나온다. 같은 공지에서 학년을 바꿔 다른 카드가 나오는 장면을 보여주면 GPT가 문서의 조건을 읽고 행동으로 옮기는 역할이 분명해진다.</p>
+  </div>
+</section>
+
+<!-- ============ Cursor ============ -->
+<section role="tabpanel" id="p-cursor" aria-labelledby="t-cursor" hidden>
+  <p class="meta"><span class="tag cursor">Cursor</span> 워크트리 <code>cursor-ideas</code> · 커밋 <code>2c356ff</code> · 원본 <a href="ideas-cursor.md">ideas-cursor.md</a></p>
+
+  <h2>아이디어 5개</h2>
+  <div class="cards">
+    <div class="card"><h3>1. 영수증·청구서 지출 분류기</h3>
+      <p class="one">사진·텍스트로 올린 영수증·청구서를 읽어 카테고리·금액·메모를 자동 정리한다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>가계부를 쓰려다 포기한 직장인·자취생·프리랜서.</dd>
+        <dt>해결하는 문제</dt><dd>수동 입력·분류가 번거로워 지출 추적이 끊기는 문제.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>OCR 결과의 오탈자·다양한 서식·모호한 상점명을 문맥으로 해석해 카테고리화해야 한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">중</span></dd>
+        <dt>차별점</dt><dd>단순 OCR이 아니라 "이 결제가 무슨 소비인지"를 대화로 보정·학습한다.</dd>
+        <dt>리스크</dt><dd>개인금융 데이터 유출 우려, 영수증 품질에 따른 인식 오류, 기존 가계부 앱과의 경쟁.</dd>
+      </dl></div>
+    <div class="card"><h3>2. 가족·룸메이트 갈등 중재 코치</h3>
+      <p class="one">다툼 상황·감정을 입력하면 양쪽 관점을 정리하고 차분한 대화 스크립트를 제안한다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>동거 가족, 룸메이트, 커플.</dd>
+        <dt>해결하는 문제</dt><dd>감정적으로 말해 갈등이 커지고, 상대 입장을 객관화하기 어려운 문제.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>미묘한 감정·맥락을 이해하고 톤을 조절한 중재 문구를 생성해야 한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">하</span></dd>
+        <dt>차별점</dt><dd>상담소가 아니라 "지금 당장 보낼 메시지"까지 만들어 주는 즉시성.</dd>
+        <dt>리스크</dt><dd>민감한 관계 조언의 윤리적 한계, 잘못된 조언으로 갈등 악화 가능, 데모에서 과하게 무거워질 수 있음.</dd>
+      </dl></div>
+    <div class="card"><h3>3. 병원·약국 방문 전 질문 준비 비서</h3>
+      <p class="one">증상·병력·복용약을 말하면 의사에게 물어볼 질문 목록과 설명용 요약문을 만들어 준다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>진료가 익숙하지 않은 환자, 보호자, 만성질환 관리자.</dd>
+        <dt>해결하는 문제</dt><dd>진료실에서 긴장해 할 말을 잊고, 설명이 두서없어 오진·오해 위험이 커지는 문제.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>비정형 증상 서술을 구조화하고, 의학 용어와 일상어를 오가며 질문을 생성해야 한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">중</span></dd>
+        <dt>차별점</dt><dd>진단 앱이 아니라 "진료 커뮤니케이션"에 초점을 둬 의료 규제 리스크를 낮춘다.</dd>
+        <dt>리스크</dt><dd>의료 자문으로 오인될 위험, 면책 문구·범위 제한 필수, 부정확한 질문 생성 가능.</dd>
+      </dl></div>
+    <div class="card"><h3>4. 회의록 → 실행 항목 변환기</h3>
+      <p class="one">회의 녹음·메모를 넣으면 결정사항·담당자·마감·미결 질문을 뽑아내 할 일 목록으로 만든다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>스타트업·팀 리더·프로젝트 매니저·학생 조모임.</dd>
+        <dt>해결하는 문제</dt><dd>회의 후 "누가 무엇을 할지"가 흐려져 실행이 늦어지는 문제.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>비정형 대화에서 암묵적 결정·액션을 추론하고 구조화해야 한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">중</span></dd>
+        <dt>차별점</dt><dd>단순 요약이 아니라 실행 가능한 체크리스트·팔로업 메일 초안까지 연결.</dd>
+        <dt>리스크</dt><dd>화자 구분·전문 용어 오류, 노이즈 많은 녹음 품질 의존, Notion/Slack 등 기존 툴과 중복.</dd>
+      </dl></div>
+    <div class="card"><h3>5. 중고거래 안전 협상·사기 징후 도우미</h3>
+      <p class="one">중고거래 채팅·게시글을 붙여넣으면 가격 협상 멘트와 사기·이상 징후를 점검해 준다.</p>
+      <dl>
+        <dt>타깃 사용자</dt><dd>당근·번개장터 등 중고거래 초보·빈번 이용자.</dd>
+        <dt>해결하는 문제</dt><dd>가격 협상이 어색하고, 사기 패턴을 제때 알아채기 어려운 문제.</dd>
+        <dt>GPT가 핵심인 이유</dt><dd>채팅 톤·맥락을 읽어 자연스러운 협상 문구와 위험 신호를 동시에 판단해야 한다.</dd>
+        <dt>구현 난이도</dt><dd><span class="lvl">하</span></dd>
+        <dt>차별점</dt><dd>가격 추천만이 아니라 "대화 스크립트 + 리스크 체크"를 한 번에 제공.</dd>
+        <dt>리스크</dt><dd>사기 탐지 오탐/미탐, 법적 책임 이슈, 플랫폼 정책·개인정보 붙여넣기 문제.</dd>
+      </dl></div>
+  </div>
+
+  <h2>비교표 (Cursor 원본 점수)</h2>
+  <p class="meta">구현 난이도는 5 = 쉬움(하), 3 = 보통(중), 1 = 어려움(상)입니다. 높을수록 페스티벌 제작·데모에 유리합니다.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>아이디어</th><th class="num">유용성</th><th class="num">구현 난이도</th><th class="num">임팩트</th><th class="num">데모 매력도</th><th class="num">합계</th></tr></thead>
+    <tbody>
+      <tr><td>영수증·청구서 지출 분류기</td><td class="num">5</td><td class="num">3</td><td class="num">4</td><td class="num">4</td><td class="num">16</td></tr>
+      <tr><td>가족·룸메이트 갈등 중재 코치</td><td class="num">3</td><td class="num">5</td><td class="num">3</td><td class="num">4</td><td class="num">15</td></tr>
+      <tr class="top"><td>병원·약국 방문 전 질문 준비 비서</td><td class="num">5</td><td class="num">3</td><td class="num">5</td><td class="num">5</td><td class="num">18</td></tr>
+      <tr><td>회의록 → 실행 항목 변환기</td><td class="num">4</td><td class="num">3</td><td class="num">4</td><td class="num">3</td><td class="num">14</td></tr>
+      <tr class="top"><td>중고거래 안전 협상·사기 징후 도우미</td><td class="num">4</td><td class="num">5</td><td class="num">4</td><td class="num">5</td><td class="num">18</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Cursor의 최종 추천</h2>
+  <div class="pick" style="border-left-color: var(--cursor)">
+    <h3>병원·약국 방문 전 질문 준비 비서</h3>
+    <ul class="clean">
+      <li><b>실생활 통증이 명확하다</b> — 진료 전 "뭘 물어봐야 하지?"는 거의 모든 사람이 겪는 문제라 공감·유용성 점수가 높다.</li>
+      <li><b>데모가 강하다</b> — 증상 몇 줄을 넣으면 구조화된 질문·요약이 바로 나와, GPT 효과를 관객이 즉시 체감한다.</li>
+      <li><b>페스티벌 적합도가 높다</b> — 난이도는 중간이지만 MVP(텍스트 입력 → 질문 리스트)로 충분히 보여 줄 수 있고, 진단이 아닌 커뮤니케이션 보조로 포지셔닝하면 규제·윤리 리스크도 관리 가능하다.</li>
+      <li><b>동점인 중고거래 도우미보다 임팩트가 크다</b> — 건강·진료 장면은 사회적 가치와 발표 스토리텔링이 더 설득력 있다.</li>
+    </ul>
+    <p>중고거래 도우미는 구현이 더 쉽고 데모도 재미있지만, "실생활에서 쓸만한 앱"이라는 행사 취지와 장기 임팩트에서는 진료 질문 비서가 한 수 위다.</p>
+  </div>
+</section>
+
+<footer>
+  원본 Markdown: <a href="SUMMARY.md">SUMMARY.md</a> · <a href="ideas-codex.md">ideas-codex.md</a> · <a href="ideas-cursor.md">ideas-cursor.md</a>
+</footer>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function select(tab) {
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    history.replaceState(null, '', '#' + tab.id.slice(2));
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => select(t));
+    t.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; select(n); n.focus(); }
+    });
+  });
+  const start = tabs.find(t => '#' + t.id.slice(2) === location.hash);
+  if (start) select(start);
+</script>
+</body>
+</html>
