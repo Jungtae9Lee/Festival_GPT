@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>음성 사진 일기 2라운드</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #ffffff; --ink: #1f2328; --muted: #5d6470; --line: #e3e1da;
+    --accent: #2f5bd3; --ok: #0f8a6a; --warn: #c4622d; --bad: #b8342a; --chip: #eef1fb; --hi: #fff6d6;
+    --paper: #f3ede0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #16181c; --card: #1f2227; --ink: #e8e9eb; --muted: #a0a6b0; --line: #30343b;
+      --accent: #7ea0ff; --ok: #3cc79f; --warn: #f09a6a; --bad: #ff7b6e; --chip: #262b36; --hi: #3a3420; --paper: #2a2620; }
+  }
+  :root[data-theme="dark"] { --bg: #16181c; --card: #1f2227; --ink: #e8e9eb; --muted: #a0a6b0; --line: #30343b;
+    --accent: #7ea0ff; --ok: #3cc79f; --warn: #f09a6a; --bad: #ff7b6e; --chip: #262b36; --hi: #3a3420; --paper: #2a2620; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    word-break: keep-all; overflow-wrap: anywhere; }
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 40px 16px 80px; }
+  header h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -0.5px; line-height: 1.3; }
+  header p { color: var(--muted); margin: 0; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 22px 0 0; padding: 12px 0; border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line); font-size: 14px; position: sticky; top: 0; background: var(--bg); z-index: 3; }
+  nav.toc a { color: var(--muted); text-decoration: none; }
+  nav.toc a:hover { color: var(--accent); }
+  h2 { font-size: 23px; margin: 48px 0 12px; letter-spacing: -0.3px; scroll-margin-top: 60px; }
+  h3 { scroll-margin-top: 60px; font-size: 18px; margin: 26px 0 8px; }
+  a { color: var(--accent); }
+  .lead { font-size: 17px; }
+  .muted { color: var(--muted); }
+  .note { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .b { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; vertical-align: 1px;
+    border: 1px solid currentColor; white-space: nowrap; }
+  .b.off { color: var(--ok); } .b.unc { color: var(--warn); } .b.no { color: var(--bad); } .b.est { color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+  .box h3 { margin: 0 0 6px; font-size: 17px; }
+  .box p, .box ul { margin: 6px 0; }
+  ul.clean, ol.clean { padding-left: 20px; margin: 8px 0; }
+  .callout { background: var(--hi); border-radius: 12px; padding: 14px 18px; margin: 14px 0; }
+  .summary { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--accent); border-radius: 12px;
+    padding: 16px 20px; margin: 18px 0; }
+  .summary ol { margin: 6px 0; padding-left: 22px; }
+  .summary li { margin: 4px 0; }
+  .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 10px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-size: 13px; color: var(--muted); font-weight: 600; background: var(--chip); white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  tr.me td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+  td.c { text-align: center; }
+  .y { color: var(--ok); font-weight: 700; } .n { color: var(--bad); font-weight: 700; } .p { color: var(--warn); font-weight: 700; }
+  .phones { display: flex; gap: 14px; overflow-x: auto; padding: 6px 2px 14px; }
+  .phone { flex: 0 0 196px; border: 2px solid var(--line); border-radius: 26px; padding: 14px 12px 16px; background: var(--card);
+    font-size: 12.5px; line-height: 1.5; min-height: 360px; }
+  .phone .cap { font-size: 11px; color: var(--muted); text-align: center; margin-bottom: 8px; font-weight: 700; letter-spacing: .3px; }
+  .phone .t { font-weight: 800; font-size: 14px; margin: 2px 0 8px; }
+  .phone .el { background: var(--chip); border-radius: 10px; padding: 7px 9px; margin: 6px 0; }
+  .phone .btn { background: var(--accent); color: #fff; border-radius: 999px; padding: 7px 10px; text-align: center;
+    font-weight: 700; margin-top: 10px; }
+  .phone .mic { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); margin: 18px auto 8px; display: grid;
+    place-items: center; color: #fff; font-size: 24px; }
+  .phone .row { display: flex; justify-content: space-between; gap: 6px; }
+  .phone .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 6px 0; }
+  .phone .thumbs span { aspect-ratio: 1; border-radius: 6px; background: var(--line); display: grid; place-items: center; font-size: 10px; color: var(--muted); }
+  .phone .thumbs span.on { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--accent); font-weight: 700; }
+  .page { border-radius: 12px; overflow: hidden; background: linear-gradient(160deg, #8a7a5f, #4c5a4a); color: #fffaf0; padding: 12px 11px;
+    min-height: 210px; display: flex; flex-direction: column; justify-content: flex-end; position: relative; }
+  .page .d { position: absolute; top: 10px; left: 11px; font-size: 10.5px; letter-spacing: .5px; opacity: .9; }
+  .page .tx { font-family: "Nanum Myeongjo", "AppleMyungjo", serif; font-size: 12.5px; line-height: 1.65; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .flowline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; font-size: 14px; }
+  .flowline span.s { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+  .flowline span.a { color: var(--muted); }
+  .road td:first-child { white-space: nowrap; font-weight: 700; }
+  .rec { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--warn); border-radius: 12px;
+    padding: 16px 20px; margin: 14px 0; }
+  .rec h3 { margin: 0 0 6px; }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow-x: auto;
+    font-size: 13px; line-height: 1.55; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
+  .scene { counter-reset: s; list-style: none; padding: 0; margin: 10px 0; }
+  .scene li { counter-increment: s; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 10px 54px;
+    margin: 8px 0; position: relative; }
+  .scene li::before { content: counter(s); position: absolute; left: 14px; top: 10px; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 14px; }
+  .scene .tm { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .src li { margin: 3px 0; font-size: 14px; }
+  footer { margin-top: 56px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media (max-width: 760px) {
+    .grid2, .grid3 { grid-template-columns: 1fr; }
+    header h1 { font-size: 25px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>앱 아이디어 2라운드: 말로 남기는 사진 일기</h1>
+  <p>Festival_GPT · 주인 아이디어 심층 기획 · 타깃 PWA + 토스 앱인토스 · 3주 개발 가정 · 2026-12-03 · Claude 작성 (기획 문서이며 코드는 바꾸지 않았습니다)</p>
+</header>
+
+<nav class="toc" aria-label="목차">
+  <a href="#sum">요약</a>
+  <a href="#idea">0. 아이디어</a>
+  <a href="#market">1. 경쟁 앱</a>
+  <a href="#tech">2. 기술 검증</a>
+  <a href="#photo">2-2. 사진 매칭</a>
+  <a href="#privacy">2-3. 개인정보</a>
+  <a href="#wow">3. 차별화·와우</a>
+  <a href="#design">4. 제품 설계</a>
+  <a href="#road">5. 로드맵·리스크</a>
+  <a href="#platform">6. 플랫폼 추천</a>
+  <a href="#appendix">부록</a>
+  <a href="#refs">출처</a>
+</nav>
+
+<p class="note">표시: <span class="b off">공식</span> 공식 문서나 스토어 페이지에서 확인 · <span class="b unc">확실하지 않음</span> 2차 출처, 후기, 버전마다 다름 · <span class="b no">미확인</span> 이번 조사로 찾지 못함 · <span class="b est">추정</span> Claude의 계산이나 판단</p>
+
+<!-- 요약 -->
+<div class="summary" id="sum">
+  <b>핵심 결론</b>
+  <ol>
+    <li><b>빈자리는 있습니다.</b> 말로 하는 AI 일기(SayLog, Rosebud), 사진 타임라인 일기(디로그, Day One), 예쁘게 꾸미는 일기(팔레토)는 각각 따로 있습니다. <b>말 한마디로 사진 배경과 글이 들어간 한 페이지가 완성되는</b> 한국어 앱은 이번 조사에서 찾지 못했습니다.</li>
+    <li><b>"갤러리를 알아서 뒤져 사진을 찾는" 기능은 PWA와 앱인토스 모두에서 불가능합니다.</b> 둘 다 사용자가 피커에서 직접 고른 사진만 받습니다 <span class="b off">공식</span>. 앱인토스는 사진의 <b>날짜나 위치 정보도 주지 않습니다</b>(반환값이 <code>id</code>, <code>dataUri</code>뿐) <span class="b off">공식</span>.</li>
+    <li>그래서 약속을 이렇게 바꿉니다. <b>"찾아 준다"가 아니라 "대충 몇 장 집으면 AI가 어울리는 한 장을 골라 배치해 준다"</b>입니다. 피커는 최근 사진이 맨 위에 오니 고르는 데 2초면 됩니다. 사진 내용은 비전 모델이 읽어 일기 문장과 맞춥니다.</li>
+    <li><b>PWA로 시작해서 3주차에 앱인토스로 냅니다.</b> 코드는 하나로 두고 사진 고르기와 녹음만 플랫폼별로 갈라 씁니다. PWA에서는 사진의 촬영일(EXIF)을 읽을 수 있는 경우가 많아 "오늘 사진만 걸러 주기"가 됩니다. 앱인토스에서는 비전 매칭만 씁니다.</li>
+    <li>가장 큰 리스크는 <b>앱인토스 안에서 마이크 녹음이 되는지</b>입니다. 문서에 마이크 권한이 "지원 예정"으로만 적혀 있습니다 <span class="b unc">확실하지 않음</span>. 1주차 첫날 샌드박스에서 확인하고, 안 되면 키보드의 음성 입력 버튼으로 대체합니다.</li>
+  </ol>
+</div>
+
+<!-- 0 -->
+<h2 id="idea">0. 아이디어와 1라운드의 연결</h2>
+<p class="lead">주인은 지금 일기 앱(팔레토로 추정)을 쓰는데 <b>매번 글을 쓰고 배경을 고르는 게 귀찮다</b>는 데서 출발했습니다. 그래서 입력은 음성 한마디로 줄이고, 글 다듬기와 배경 고르기는 GPT에게 맡깁니다.</p>
+<div class="flowline">
+  <span class="s">🎙 "오늘 아들이랑 보드게임 했는데 내가 졌다"</span><span class="a">→</span>
+  <span class="s">일기체 글 3~4문장</span><span class="a">+</span>
+  <span class="s">오늘 사진 중 어울리는 한 장</span><span class="a">→</span>
+  <span class="s">공유 가능한 일기 한 페이지</span>
+</div>
+<div class="grid2">
+  <div class="box">
+    <h3>1라운드 원칙과 맞는 점</h3>
+    <ul class="clean">
+      <li><b>입력 30초</b>: 말 한마디(10~30초)와 사진 탭 몇 번이면 끝납니다.</li>
+      <li><b>정해진 트리거</b>: 잠들기 전이나 퇴근길처럼 이미 있는 순간에 알림을 붙입니다.</li>
+      <li><b>쌓일수록 좋아짐</b>: 한 달이면 앨범 한 권이 되고, 1년이면 "작년 오늘"이 열립니다. 쌓인 일기가 곧 떠나기 어려운 이유입니다.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>1라운드 추천(업무일지 → 주간보고)과 다른 점</h3>
+    <ul class="clean">
+      <li>보상이 <b>업무 문서가 아니라 감정</b>입니다. 결과물이 "남에게 보여주고 싶은 예쁜 한 장"이라 시연에서 눈에 바로 들어옵니다.</li>
+      <li>대신 <b>사진 처리라는 기술 난관</b>이 하나 더 있습니다. 2장에서 자세히 봅니다.</li>
+      <li>AI 일기 앱은 이미 많습니다. 기능 목록이 아니라 <b>완성된 페이지의 품질</b>로 이겨야 합니다.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 1 -->
+<h2 id="market">1. 경쟁·참고 앱 조사</h2>
+
+<h3>주인이 쓰는 앱: "팔레토(Paletto)"로 확인</h3>
+<div class="box">
+  <p>Google Play에 <b>"팔레토"</b>(패키지 <code>com.and.paletto</code>, 개발사 앤드코퍼레이션)가 있습니다 <span class="b off">공식</span>. 이름이 "팔렛토"와 거의 같고 배경 사진 위에 글을 얹는 방식이라 주인이 쓰는 앱일 가능성이 높습니다. 다만 맞는지는 주인에게 확인해야 합니다 <span class="b unc">확실하지 않음</span>.</p>
+  <ul class="clean">
+    <li><b>방식</b>: 글을 쓰고 사진이나 색 배경을 고른 뒤 타이포 필터 약 20종과 색 필터 약 32종 중에서 골라 한 장의 이미지 일기로 만듭니다. 인스타그램 공유에 맞춰져 있습니다(2016년 무렵 기사 기준) <span class="b unc">확실하지 않음</span>.</li>
+    <li><b>최근 상태</b>: Play 페이지에는 2.1.3 업데이트(언어 변경, 이미지 밝기 조정, 서명 만들기)가 보입니다. 마지막 업데이트 날짜, 평점, 가격은 이번 조사로 확인하지 못했습니다 <span class="b no">미확인</span>. 2019년 리뷰에 "고객 지원이 거의 없다"는 댓글이 있습니다 <span class="b unc">확실하지 않음</span>.</li>
+    <li><b>이 아이디어에 주는 힌트</b>: 주인이 좋아하는 건 <b>"사진 + 글씨가 예쁜 한 장"이라는 결과물</b>이고, 싫어하는 건 <b>거기까지 가는 손품</b>입니다. 결과물의 감성은 팔레토 수준으로 유지하고 손품만 없애는 것이 목표입니다.</li>
+  </ul>
+  <p class="note">비슷한 이름으로 iOS 전용 "데이팔레트(색으로 쓰는 감정 일기)"도 있지만, Google Play에서는 찾지 못해 해당하지 않는 것으로 봤습니다.</p>
+</div>
+
+<h3>국내외 일기 앱 비교</h3>
+<p class="note">가격과 평점은 2026-12 검색 시점의 스토어·리뷰 페이지 기준이며 나라와 시점에 따라 다릅니다. 평가 수가 적은 신생 앱은 평점을 생략했습니다.</p>
+<div class="table-wrap"><table>
+  <tr><th>앱</th><th>핵심 방식</th><th>음성</th><th>사진 자동</th><th>AI 글</th><th>가격</th><th>평점·불만</th></tr>
+  <tr><td><b>팔레토</b></td><td>글 + 배경 + 타이포 필터로 이미지 일기</td><td class="c n">✕</td><td class="c n">✕</td><td class="c n">✕</td><td>무료(일부 유료로 소개) <span class="b unc">확실하지 않음</span></td><td>업데이트와 지원이 뜸하다는 오래된 리뷰</td></tr>
+  <tr><td><b>하루콩</b></td><td>기분 콩 캘린더 + 사진 + 한 줄</td><td class="c n">✕</td><td class="c n">✕</td><td class="c n">✕</td><td>무료, 연 ₩18,000 / ₩39,000 <span class="b off">공식</span></td><td>iOS 4.8 (약 3.3만 건) <span class="b off">공식</span></td></tr>
+  <tr><td><b>Daylio</b></td><td>탭 두 번 기분·활동 기록</td><td class="c n">✕</td><td class="c n">✕</td><td class="c n">✕</td><td>월 $4.99, 연 $35.99, 평생 $59.99 (미국)</td><td>4.8 (Play 약 39만 건). 자동 백업 같은 기능을 유료로 묶고 구독을 자주 권한다는 불만 <span class="b unc">확실하지 않음</span></td></tr>
+  <tr><td><b>Day One</b></td><td>글로벌 대표 일기 앱. iPhone에서는 사진·장소 기반 "Journaling Suggestions"</td><td class="c y">○ Silver</td><td class="c p">△ iOS만</td><td class="c y">○ Gold</td><td>무료(사진 1장), Silver 연 $49.99, Gold 연 $74.99 <span class="b off">공식</span></td><td>AI 기능은 최고가 요금제에서만</td></tr>
+  <tr><td><b>Rosebud</b></td><td>AI와 대화하는 성찰 일기, 음성 20개 언어</td><td class="c y">○</td><td class="c n">✕</td><td class="c y">○</td><td>월 $12.99 / 연 $107.99. 2026-09-30 무료 플랜 종료 <span class="b unc">확실하지 않음</span></td><td>비싸다, 음성이 날아가는 문제가 있었다는 리뷰 <span class="b unc">확실하지 않음</span></td></tr>
+  <tr><td><b>Reflectly</b></td><td>질문에 답하는 AI 감정 일기</td><td class="c n">✕</td><td class="c n">✕</td><td class="c p">△ 질문</td><td>월 $9.99, 연 $59.99 <span class="b off">공식</span></td><td>비싸다, 깊이가 얕다, 유료 권유가 많다</td></tr>
+  <tr><td><b>1 Second Everyday</b></td><td>매일 1초 영상을 이어 붙임</td><td class="c n">✕</td><td class="c n">✕</td><td class="c n">✕</td><td>무료, Pro 월 ₩13,000 <span class="b off">공식</span></td><td>iOS 4.8 (약 1.8천 건). 매일 찍는 습관이 끊기기 쉬움</td></tr>
+  <tr><td><b>디로그</b> (국내)</td><td>사진을 고르면 EXIF 시간·장소로 하루 타임라인</td><td class="c n">✕</td><td class="c y">○ 메타데이터</td><td class="c p">△</td><td>미확인</td><td>사진이 주인공이고 글은 보조</td></tr>
+  <tr><td><b>머머 다이어리</b> (국내)</td><td>사진을 비전으로 읽고 4가지 말투로 일기 작성</td><td class="c n">✕</td><td class="c p">△ 고른 사진 분석</td><td class="c y">○</td><td>미확인</td><td>음성 입력은 확인되지 않음</td></tr>
+  <tr><td><b>SayLog, 말로 감정일기</b></td><td>음성 → 텍스트 + 감정 분석</td><td class="c y">○</td><td class="c n">✕</td><td class="c y">○</td><td>미확인</td><td>감정·상담 중심, 꾸밈 없음</td></tr>
+  <tr><td><b>OneDiary</b></td><td>음성 받아쓰기, 사진, 날짜·위치·날씨 자동 기록</td><td class="c y">○ 받아쓰기</td><td class="c n">✕</td><td class="c p">△</td><td>미확인</td><td>기능 나열형</td></tr>
+  <tr class="me"><td><b>이 아이디어</b></td><td>말 한마디 → 다듬은 글 + 어울리는 사진 배경 → 한 페이지</td><td class="c y">○</td><td class="c p">△ 고른 사진 중 자동 매칭</td><td class="c y">○</td><td>공모전 단계 무료</td><td>-</td></tr>
+</table></div>
+<p class="note">신생 국내 앱(SayLog, 머머 다이어리, 말로 감정일기, 컬로그 등)은 2025~2026년에 나온 iOS 앱이 많습니다. 기능은 스토어 소개 문구에서 가져왔고 직접 써 보지는 않았습니다 <span class="b unc">확실하지 않음</span>. Apple의 기본 "저널" 앱(iOS 17.2 이상)도 사진·장소 기반 추천을 하지만 iPhone 전용입니다. 국내 사용 가능 여부는 확인하지 못했습니다 <span class="b no">미확인</span>.</p>
+
+<h3>찾은 빈자리</h3>
+<div class="grid3">
+  <div class="box"><h3>① 음성 앱은 글만 남깁니다</h3><p>SayLog, Rosebud 같은 음성 앱은 받아쓰기나 감정 분석에서 끝납니다. 다시 보고 싶은 <b>예쁜 결과물</b>이 없습니다.</p></div>
+  <div class="box"><h3>② 사진 앱은 이야기가 없습니다</h3><p>디로그와 Day One은 사진과 장소로 타임라인을 만듭니다. 하지만 <b>"그때 무슨 마음이었는지"</b>는 결국 손으로 써야 합니다.</p></div>
+  <div class="box"><h3>③ 꾸미는 앱은 손이 많이 갑니다</h3><p>팔레토와 하루콩은 결과물이 예쁘지만 <b>쓰고 고르는 일을 전부 사용자가</b> 합니다. 주인이 불편해한 바로 그 지점입니다.</p></div>
+</div>
+<div class="callout"><b>포지셔닝 한 줄</b>: "타이핑 0, 꾸미기 0. 말 한마디 하면 오늘의 한 페이지가 완성되는 일기." 해외 AI 일기 앱은 감정 상담과 성찰 쪽으로 가고 있습니다(Rosebud, Reflectly, Day One Gold). 이 앱은 <b>추억과 기록(특히 가족)</b> 쪽에 서서 겹치지 않게 합니다.</div>
+
+<!-- 2 -->
+<h2 id="tech">2. 핵심 기술 검증</h2>
+
+<h3>2-1. 음성 → 일기 글</h3>
+<div class="table-wrap"><table>
+  <tr><th>단계</th><th>선택지</th><th>판단</th></tr>
+  <tr><td><b>녹음</b></td><td>브라우저 <code>MediaRecorder</code>로 녹음 → 서버로 업로드</td><td>PWA에서는 iOS Safari와 Android Chrome 모두 됩니다. 브라우저 내장 Web Speech API는 iOS에서 불안정해 쓰지 않습니다(1라운드 결론과 같음). <b>앱인토스</b>는 마이크 권한이 문서에 "지원 예정"으로 적혀 있고 WebView 안의 일반 Web API는 막지 않는다고 합니다. 그래서 <code>getUserMedia</code>가 될 가능성은 있지만 실제로 되는지는 확인하지 못했습니다 <span class="b unc">확실하지 않음</span>.</td></tr>
+  <tr><td><b>받아쓰기(STT)</b></td><td>OpenAI <code>gpt-4o-mini-transcribe</code>(기본) / <code>gpt-4o-transcribe</code>(정확도 우선)</td><td>분당 약 $0.003 / $0.006으로 알려져 있습니다 <span class="b unc">확실하지 않음</span>. 30초 일기 한 건이면 약 2~4원입니다 <span class="b est">추정</span>. 아이 이름, 회사 동료 이름처럼 자주 나오는 고유명사는 <code>prompt</code> 파라미터로 단어 목록을 넘겨 인식률을 올립니다.</td></tr>
+  <tr><td><b>일기체 변환</b></td><td>작은 GPT 모델 + Structured Outputs(JSON)</td><td>한 번 호출로 일기 글, 제목, 등장인물, 장면 키워드(사진 매칭용), 기분을 함께 받습니다. 한 건에 1원 안팎입니다 <span class="b est">추정</span>.</td></tr>
+  <tr><td><b>대안(백업)</b></td><td>OS 키보드의 음성 입력 버튼(마이크 아이콘)</td><td>어느 플랫폼에서나 텍스트 입력창만 있으면 됩니다. 앱인토스에서 녹음이 막히면 이 방식으로 바꿉니다. 받아쓰기 품질은 OS가 맡게 됩니다.</td></tr>
+</table></div>
+
+<div class="grid2">
+  <div class="box">
+    <h3>말투 유지 규칙 (프롬프트 핵심)</h3>
+    <ul class="clean">
+      <li><b>사실을 지어내지 않습니다.</b> 말하지 않은 사건, 감정, 대사는 넣지 않습니다. "재밌었다"를 "가슴이 벅찼다"로 부풀리지 않습니다.</li>
+      <li><b>1인칭 일기체 "~했다"</b>를 기본으로 하고, 설정에서 "~했어요"(존댓말)와 "~함"(메모체)으로 바꿀 수 있습니다.</li>
+      <li><b>사용자가 쓴 단어를 남깁니다.</b> "아들", "후배들", "커피" 같은 원래 단어를 그대로 씁니다. 사투리나 말버릇도 지우지 않습니다.</li>
+      <li>"음, 그러니까" 같은 군말과 반복만 지웁니다.</li>
+      <li>사용자가 고친 일기 3~5개를 다음 생성의 예시(few-shot)로 넣어 점점 내 말투에 가까워지게 합니다.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>길이 원칙</h3>
+    <ul class="clean">
+      <li><b>기본은 말한 양의 1~1.5배</b>입니다. 10초 발화면 2~3문장, 30초면 4~6문장 정도입니다. 짧게 말했는데 긴 글이 나오면 그 순간 "AI가 쓴 글"이 됩니다.</li>
+      <li>배경 사진 위에 올라가야 하므로 <b>페이지 한 장에 120자 안팎</b>을 넘기지 않게 합니다. 길면 "본문"과 "사진 위 한 줄"을 따로 만듭니다.</li>
+      <li>결과 아래에 <b>[더 짧게] [그대로] [조금 더]</b> 칩을 둡니다. "조금 더"는 꾸밈이 아니라 "그때 어땠는지 한마디 더 말해 주세요"라는 되묻기로 동작합니다.</li>
+      <li>원래 받아쓰기 글은 항상 접어서 보관합니다. 언제든 원문으로 되돌릴 수 있습니다.</li>
+    </ul>
+  </div>
+</div>
+<pre><code>// 일기 생성 응답 스키마 (초안)
+{
+  "title": "보드게임 완패",                // 8자 이내
+  "body": "저녁에 아들이랑 보드게임을 했다. 세 판 내리 졌다. 아들이 이겼다고 방방 뛰는 게 웃겨서 나도 같이 웃었다.",
+  "overlay": "세 판 내리 졌다. 그래도 웃었다.", // 사진 위에 올릴 한 줄
+  "people": ["아들"],
+  "scene": ["실내", "보드게임", "저녁", "아이"], // 사진 매칭용 키워드
+  "mood": "즐거움",
+  "invented": []                           // 원문에 없는 내용을 넣었다면 여기에 적게 해서 검사
+}</code></pre>
+
+<h3 id="photo">2-2. 갤러리 사진 자동 매칭: PWA와 앱인토스에서 어디까지 되나</h3>
+<p class="lead">결론부터 말하면 <b>두 플랫폼 모두 "앱이 갤러리 전체를 훑어서 오늘 사진을 찾는" 동작은 불가능합니다.</b> 웹과 미니앱은 보안상 사용자가 피커에서 직접 고른 사진만 받을 수 있습니다. 그래서 "자동"을 어디까지 살릴 수 있는지를 단계별로 나눠 봤습니다.</p>
+
+<div class="table-wrap"><table>
+  <tr><th>할 수 있는 일</th><th>PWA (모바일 웹)</th><th>토스 앱인토스</th></tr>
+  <tr><td><b>갤러리 전체 자동 스캔</b><br><span class="muted">허락 한 번으로 오늘 찍은 사진을 알아서 찾기</span></td>
+    <td class="n">불가. 웹에는 사진첩 목록 API가 없습니다. <code>&lt;input type="file" accept="image/*" multiple&gt;</code>로 연 피커에서 사용자가 고른 파일만 받습니다 <span class="b off">공식</span></td>
+    <td class="n">불가. <code>fetchAlbumPhotos</code>(사진만)와 <code>fetchAlbumItems</code>(사진·동영상) 모두 "사용자 앨범에서 <b>선택한</b> 사진을 가져와요"이고, 취소하면 빈 배열을 돌려줍니다 <span class="b off">공식</span></td></tr>
+  <tr><td><b>여러 장 고르기</b></td>
+    <td class="y">됨. <code>multiple</code> 속성으로 여러 장을 고릅니다.</td>
+    <td class="y">됨. <code>maxCount</code> 기본값은 10입니다 <span class="b off">공식</span>. 이 값이 "고를 수 있는 최대 장수"인지 "돌려주는 장수"인지는 문서에 없습니다 <span class="b unc">확실하지 않음</span>.</td></tr>
+  <tr><td><b>촬영 날짜 읽기 (EXIF)</b><br><span class="muted">"오늘 사진"만 걸러 내기</span></td>
+    <td class="p">대체로 됨. 원본 파일이 오므로 <code>exifr</code> 같은 라이브러리로 <code>DateTimeOriginal</code>을 읽습니다. iOS는 16.4.2 무렵부터 날짜 EXIF를 남긴다는 보고가 있습니다. Android 사진 피커는 위치만 지운다는 보고가 대부분이고, 날짜에 대한 명확한 자료는 찾지 못했습니다 <span class="b unc">확실하지 않음</span>. 날짜가 없으면 <code>file.lastModified</code>를 보조로 쓰지만, 이 값이 촬영 시각과 같다는 보장은 없습니다 <span class="b unc">확실하지 않음</span>.</td>
+    <td class="n">불가. 반환 타입이 <code>{ id, dataUri }</code>(앨범 아이템은 <code>type</code> 추가)뿐입니다. 촬영일, 위치, EXIF, 크기 필드가 없습니다 <span class="b off">공식</span>. 이미지를 <code>maxWidth</code>(기본 1024px)로 줄여서 주기 때문에 EXIF도 남지 않을 가능성이 큽니다 <span class="b est">추정</span>.</td></tr>
+  <tr><td><b>위치 읽기 (GPS)</b><br><span class="muted">"회사", "공원" 같은 장소 추론</span></td>
+    <td class="n">믿을 수 없음. iOS는 16.4부터 GPS를 지우고, iOS 17부터는 피커의 "옵션"에서 사용자가 위치 포함을 직접 켜야 합니다. 카메라로 바로 찍은 사진은 여전히 지워집니다. Android 사진 피커는 위치를 지웁니다 <span class="b unc">확실하지 않음</span>(WebKit 버그 리포트, Google 이슈트래커 기준)</td>
+    <td class="n">불가 <span class="b off">공식</span></td></tr>
+  <tr><td><b>사진 내용 AI 분석</b><br><span class="muted">"아이와 보드게임" 같은 장면 맞추기</span></td>
+    <td class="y">됨. 받은 이미지를 512px 안팎으로 줄여 서버의 비전 모델로 보냅니다.</td>
+    <td class="y">됨. <code>base64: true</code>로 받은 이미지를 그대로 비전 모델로 보냅니다. 1024px면 분석에는 충분합니다.</td></tr>
+  <tr><td><b>배경으로 쓸 화질</b></td>
+    <td class="y">원본 해상도</td>
+    <td class="p">기본 1024px 폭. <code>maxWidth</code>를 올리면 되지만 최대값은 문서에 없습니다 <span class="b no">미확인</span>. 폰 화면 배경으로는 1080~1440px이면 충분합니다.</td></tr>
+</table></div>
+
+<h3>그래서 바꾼 사용 흐름: "집으면 골라 준다"</h3>
+<div class="grid2">
+  <div class="box">
+    <h3>기본 흐름 (두 플랫폼 공통)</h3>
+    <ol class="clean">
+      <li>음성으로 오늘 일을 말합니다(10~30초).</li>
+      <li>"오늘 사진 몇 장 골라 주세요" → 시스템 피커가 열립니다. <b>피커는 최근 사진이 맨 위에 있어서</b> 오늘 찍은 사진은 엄지가 닿는 곳에 있습니다. 3~10장을 <b>대충</b> 탭합니다. 2~5초면 됩니다.</li>
+      <li>비전 모델이 각 사진을 한 줄로 설명하고(예: "실내, 아이, 보드게임판, 저녁 조명"), 일기의 <code>scene</code> 키워드와 맞춰 <b>가장 어울리는 1장을 배경으로, 나머지 2장을 보조 사진으로</b> 고릅니다.</li>
+      <li>얼굴과 글자가 겹치지 않게 글 위치(위·아래)와 어두운 그라데이션의 세기를 정합니다.</li>
+      <li>사용자는 결과를 보고 좌우로 넘겨 다른 사진 후보로 바꿀 수 있습니다.</li>
+    </ol>
+  </div>
+  <div class="box">
+    <h3>플랫폼별 추가 장치</h3>
+    <ul class="clean">
+      <li><b>PWA</b>: EXIF 날짜로 <b>오늘이 아닌 사진을 걸러 냅니다</b>. "어제 사진 2장은 빼고 골랐어요"라고 알려 주면 "알아서 찾는다"는 느낌을 일부 살릴 수 있습니다. 며칠 몰아 쓰는 경우에는 사진 날짜별로 일기를 자동으로 나눠 줍니다.</li>
+      <li><b>앱인토스</b>: 날짜를 알 수 없으므로 "오늘 사진"이라고 단정하지 않습니다. 비전 매칭만 하고, 일기 날짜는 사용자가 정한 날짜를 따릅니다.</li>
+      <li><b>사진 먼저 흐름</b>: 사진을 먼저 고르면 AI가 "보드게임 하셨네요. 어땠어요?"라고 물어서 말하게 합니다. 무슨 말을 할지 모르는 날에 좋습니다.</li>
+      <li><b>사진이 없는 날</b>: 사진을 억지로 만들지 않습니다. 기분과 장면에 맞는 <b>종이 질감 + 색 배경</b>(팔레토식)으로 채웁니다. AI 생성 이미지는 "AI 티"가 나고 추억이 아니라서 쓰지 않습니다.</li>
+    </ul>
+  </div>
+</div>
+<div class="callout"><b>시연에서 하는 말</b>: "앱이 몰래 사진첩을 뒤지지 않습니다. 대충 집으시면 고르는 건 저희가 합니다." 이렇게 말하면 기술적 한계를 <b>개인정보를 지키는 장점</b>으로 바꿔 보여 줄 수 있습니다.</div>
+
+<h3>사진 분석 비용과 방식</h3>
+<div class="table-wrap"><table>
+  <tr><th>방식</th><th>비용·속도</th><th>판단</th></tr>
+  <tr><td><b>서버 비전 모델</b> (OpenAI 작은 멀티모달 모델, 저해상도 모드)</td><td>사진 한 장에 수백 토큰 수준이라 하루 5장이면 수 원 이하입니다 <span class="b est">추정</span>. 5장을 한 번에 보내 2~4초 정도 걸립니다 <span class="b est">추정</span>.</td><td><b>추천</b>. 사진 설명과 일기 매칭을 한 번 호출로 끝냅니다. 정확한 단가는 개발 시점의 OpenAI 가격표로 다시 계산해야 합니다.</td></tr>
+  <tr><td>브라우저 안 모델 (transformers.js + CLIP 계열)</td><td>모델 파일이 수십~수백 MB라 첫 로딩이 깁니다 <span class="b unc">확실하지 않음</span>. 서버 비용은 0원입니다.</td><td>사진이 밖으로 나가지 않는다는 장점이 크지만 3주 안에는 무리입니다. 공모전 이후 과제로 둡니다.</td></tr>
+  <tr><td>규칙만 사용 (EXIF 날짜 + 가장 최근 사진)</td><td>0원, 즉시</td><td>PWA에서 비전 호출이 실패했을 때 쓰는 대체 방식입니다.</td></tr>
+</table></div>
+
+<h3 id="privacy">2-3. 개인정보와 스토어 심사</h3>
+<div class="table-wrap"><table>
+  <tr><th>이슈</th><th>내용</th><th>대응</th></tr>
+  <tr><td><b>음성·사진을 외부 AI로 전송</b></td><td>음성과 사진이 OpenAI(해외)로 갑니다. 개인정보 국외 이전 고지·동의 요건(개인정보보호법 제28조의8 계열)을 따져야 합니다 <span class="b unc">확실하지 않음</span>. 개인정보위는 2026년 4월 생성형 AI에 맞춰 처리방침 작성지침을 개정했고, 5월에는 이용자용 가이드를 냈습니다 <span class="b off">공식 보도</span>.</td><td>처음 쓸 때 <b>"음성과 고른 사진이 일기 생성을 위해 OpenAI로 전송됩니다. 저장하거나 학습에 쓰지 않습니다"</b>라는 고지와 동의 버튼을 둡니다. OpenAI API는 기본적으로 학습에 쓰지 않는다는 정책을 근거로 들 수 있지만, 문구를 쓰기 전에 현재 약관을 다시 확인합니다 <span class="b unc">확실하지 않음</span>.</td></tr>
+  <tr><td><b>아동 사진</b></td><td>부모가 아이 사진을 올리는 것이 핵심 사용 사례입니다. 사진 속 아이는 제3자의 개인정보이고 얼굴은 민감하게 받아들여집니다. 만 14세 미만 <b>이용자</b>의 정보를 받으려면 법정대리인 동의가 필요합니다 <span class="b unc">확실하지 않음</span>(법령 원문 확인 필요).</td><td>① 이용 대상을 만 14세 이상으로 정합니다. ② 서버는 사진을 <b>분석만 하고 저장하지 않습니다</b>(메모리에서 처리 후 폐기). ③ 일기와 사진은 기기(IndexedDB)에만 둡니다. ④ 얼굴 인식이나 인물 식별은 하지 않고, "아이" 같은 일반 묘사만 받습니다. ⑤ 분석용으로는 512px로 줄여 보냅니다.</td></tr>
+  <tr><td><b>AI 생성물 표시</b></td><td>인공지능기본법(2026-01-22 시행)은 생성형 AI 결과물 표시 의무를 둡니다. 앱인토스도 사전 고지와 결과물 라벨을 요구합니다(claude-ideas-1 분석 참고) <span class="b off">공식</span>.</td><td>"AI 티를 안 낸다"는 디자인 원칙과 부딪히는 지점입니다. 페이지 안에 반짝이 배지를 붙이지 않고, <b>페이지 아래에 작은 "음성에서 다듬은 글" 표기</b>를 고정으로 넣고, 첫 사용 고지에서 생성형 AI 사용을 밝힙니다. 사용자가 글을 직접 고친 페이지는 "직접 고침"으로 바뀝니다.</td></tr>
+  <tr><td><b>앱인토스 심사</b></td><td>로그인은 토스 로그인만 허용되고, SSR은 안 되며 CSR/정적 번들만 올릴 수 있습니다. AI 채팅형 서비스에는 필터링과 자해 관련 안전 응답이 필요합니다 <span class="b off">공식</span>(claude-ideas-1 분석 기준).</td><td><b>로그인 없이 기기 저장</b>으로 만듭니다. 일기는 채팅이 아니지만, 우울감이나 자해를 암시하는 발화가 들어오면 상담 전화(109 등) 안내를 붙이는 안전 장치를 넣습니다.</td></tr>
+  <tr><td><b>부적절한 출력 신고</b></td><td>스토어들의 AI 콘텐츠 정책 공통 요구입니다.</td><td>페이지 메뉴에 "이상한 결과 신고"를 둡니다. 입력과 출력에 모더레이션을 겁니다.</td></tr>
+</table></div>
+
+<!-- 3 -->
+<h2 id="wow">3. 차별화와 와우 포인트</h2>
+
+<h3>시연 3분 구성</h3>
+<ol class="scene">
+  <li><span class="tm">0:00~0:20</span> <b>문제</b>: 주인의 실제 이야기로 시작합니다. "일기는 쓰고 싶은데, 글 쓰고 배경 고르는 게 귀찮아서 사흘 만에 그만둡니다." 팔레토로 한 장을 만드는 데 걸리는 손동작(약 1~2분)을 빠르게 보여 줍니다.</li>
+  <li><span class="tm">0:20~1:10</span> <b>라이브 입력</b>: 무대에서 폰에 대고 말합니다. "오늘은 아들이랑 보드게임 했는데 세 판 다 졌다." 사진 피커에서 오늘 사진 6장을 대충 탭합니다.</li>
+  <li><span class="tm">1:10~1:40</span> <b>와우 장면</b>: 3~5초 뒤 페이지가 뜹니다. 보드게임판 사진이 배경으로 깔리고 아이 얼굴을 피해 글이 놓이며, "세 판 내리 졌다. 그래도 웃었다."가 손글씨풍 서체로 올라옵니다. 옆으로 넘기면 다른 사진 후보가 나옵니다. <b>"말 8초, 탭 6번"</b>을 화면 구석에 띄웁니다.</li>
+  <li><span class="tm">1:40~2:20</span> <b>쌓이는 보상</b>: 미리 넣은 30일치 시드 데이터로 달력을 엽니다. 날마다 사진 썸네일이 차 있는 달력 자체가 보상입니다. "11월 앨범"을 누르면 30장이 책장 넘기듯 넘어가고, 마지막에 GPT가 쓴 월간 회고 한 문단("이번 달엔 아들과 보낸 저녁이 9번이었어요")이 나옵니다.</li>
+  <li><span class="tm">2:20~3:00</span> <b>확장</b>: 가족 모드로 "우리 아이 성장 일기"를 보여 줍니다. 같은 사진이 아이 기준으로 다시 묶이고 "1년 전 오늘" 카드가 뜹니다. 마지막으로 페이지를 카카오톡이나 인스타그램에 공유합니다.</li>
+</ol>
+
+<h3>매일 쓰게 만드는 장치</h3>
+<div class="table-wrap"><table>
+  <tr><th>장치</th><th>설계</th><th>주의</th></tr>
+  <tr><td><b>저녁 알림 한 번</b></td><td>사용자가 정한 시각(기본 21:30)에 "오늘 한마디 남길까요?"를 보냅니다. 오늘 사진이 많이 찍힌 날을 앱은 알 수 없으므로 문구는 일반적으로 씁니다.</td><td>iOS PWA는 홈 화면에 추가해야 웹 푸시를 받습니다(1라운드). 앱인토스의 푸시 지원 여부는 확인하지 못했습니다 <span class="b no">미확인</span>.</td></tr>
+  <tr><td><b>느슨한 연속 기록</b></td><td>"연속 12일" 대신 <b>"이번 달 18장"</b>처럼 쌓인 양을 보여 줍니다. 하루 빠져도 0으로 돌아가지 않습니다. 어제 못 쓴 날은 "어제 것도 같이 남길까요?"로 몰아 쓰기를 허용합니다.</td><td>끊겼을 때 죄책감을 주는 스트릭은 일기 앱 이탈의 흔한 원인으로 봅니다 <span class="b est">추정</span>.</td></tr>
+  <tr><td><b>달력 = 사진 벽</b></td><td>홈 달력의 날짜 칸이 그날 배경 사진 썸네일로 채워집니다. 빈칸이 눈에 띄는 것 자체가 다음 기록을 부릅니다.</td><td>-</td></tr>
+  <tr><td><b>월말 앨범·회고</b></td><td>매월 1일 "11월 앨범이 완성됐어요" 알림을 보냅니다. 페이지를 넘겨 보는 앨범과 GPT 회고 한 문단, 많이 나온 사람·장소·단어를 보여 줍니다. 이미지나 PDF로 저장할 수 있습니다.</td><td>회고는 기록된 사실만 집계해야 합니다. 수치는 코드로 세고 GPT는 문장만 씁니다.</td></tr>
+  <tr><td><b>1년 전 오늘</b></td><td>쓴 지 1년이 지나면 그날 페이지를 다시 보여 줍니다. 공모전 시연에서는 시드 데이터로 보여 줍니다.</td><td>장기 리텐션 장치라 3주 안에는 시연용입니다.</td></tr>
+</table></div>
+
+<h3>확장: 가족과 아이 성장 기록</h3>
+<div class="grid2">
+  <div class="box">
+    <h3>아이 성장 일기</h3>
+    <ul class="clean">
+      <li>"아들", "딸", 아이 이름이 나온 일기를 자동으로 묶어 <b>아이별 책</b>을 만듭니다.</li>
+      <li>"첫 걸음", "처음으로 이긴 날"처럼 처음 있는 일을 GPT가 표시해 주면 <b>성장 타임라인</b>이 됩니다.</li>
+      <li>연말에 "우리 아이 2026" 한 권으로 내보냅니다. 포토북 인쇄 연계는 수익 모델 후보입니다.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>가족 공유 (공모전 이후)</h3>
+    <ul class="clean">
+      <li>배우자나 조부모를 초대해 같은 날의 일기를 각자 한마디씩 남기는 <b>가족 한 페이지</b>를 만듭니다.</li>
+      <li>공유하려면 서버 저장과 계정이 필요합니다. 앱인토스에서는 토스 로그인을 써야 하고 사업자 등록이 필요합니다(claude-ideas-1). 그래서 3주 범위에서는 뺍니다.</li>
+      <li>대신 3주 안에는 <b>페이지 이미지 공유</b>(카톡, 인스타)로 가족에게 보내는 데까지만 합니다.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- 4 -->
+<h2 id="design">4. 제품 설계</h2>
+<h3>핵심 화면 6개</h3>
+<div class="phones">
+  <div class="phone">
+    <div class="cap">1. 홈 (오늘 + 달력)</div>
+    <div class="t">12월 3일 수요일</div>
+    <div class="el">아직 오늘 한 페이지가 없어요</div>
+    <div class="mic">🎙</div>
+    <div style="text-align:center" class="muted">눌러서 말하기</div>
+    <div class="thumbs"><span class="on">1</span><span class="on">2</span><span>3</span><span class="on">4</span><span class="on">5</span><span>6</span></div>
+    <div class="muted" style="font-size:11px">이번 달 18장 · 사진 칸 = 쓴 날</div>
+  </div>
+  <div class="phone">
+    <div class="cap">2. 말하기</div>
+    <div class="t">오늘 어땠어요?</div>
+    <div class="mic">■</div>
+    <div style="text-align:center" class="muted">0:08</div>
+    <div class="el">"오늘은 아들이랑 보드게임 했는데 세 판 다 졌다…"</div>
+    <div class="muted" style="font-size:11px">말하는 동안 실시간 자막. 멈추면 끝</div>
+    <div class="btn">다 말했어요</div>
+  </div>
+  <div class="phone">
+    <div class="cap">3. 사진 고르기</div>
+    <div class="t">오늘 사진을 대충 골라 주세요</div>
+    <div class="thumbs"><span class="on">✓</span><span class="on">✓</span><span class="on">✓</span><span>어제</span><span class="on">✓</span><span>어제</span></div>
+    <div class="el">시스템 피커 → 최근 사진이 위에</div>
+    <div class="el" style="font-size:11px">PWA: 어제 사진 2장은 뺐어요<br>앱인토스: 고른 사진에서만 골라요</div>
+    <div class="btn">이 중에서 골라 줘</div>
+    <div class="muted" style="text-align:center;font-size:11px;margin-top:6px">사진 없이 만들기</div>
+  </div>
+  <div class="phone">
+    <div class="cap">4. 오늘의 한 페이지 (와우)</div>
+    <div class="page"><span class="d">2026. 12. 3. 수</span><div class="tx">세 판 내리 졌다.<br>그래도 웃었다.</div></div>
+    <div class="row" style="margin-top:8px"><span>◀ 다른 사진</span><span>글꼴 ▶</span></div>
+    <div class="row muted" style="font-size:11px"><span>더 짧게</span><span>그대로</span><span>조금 더</span></div>
+    <div class="btn">저장</div>
+  </div>
+  <div class="phone">
+    <div class="cap">5. 본문 · 고치기</div>
+    <div class="t">보드게임 완패</div>
+    <div class="el">저녁에 아들이랑 보드게임을 했다. 세 판 내리 졌다. 아들이 이겼다고 방방 뛰는 게 웃겨서 나도 같이 웃었다.</div>
+    <div class="muted" style="font-size:11px">탭해서 바로 고치기 · ▸ 원래 말한 내용 보기</div>
+    <div class="el" style="font-size:11px">👦 아들 · 🏠 실내 · 🙂 즐거움</div>
+    <div class="muted" style="font-size:10.5px">음성에서 다듬은 글</div>
+  </div>
+  <div class="phone">
+    <div class="cap">6. 월말 앨범·회고</div>
+    <div class="t">11월 앨범 · 22장</div>
+    <div class="thumbs"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+    <div class="el">이번 달엔 아들과 보낸 저녁이 9번이었어요. 가장 많이 한 말은 "커피"예요.</div>
+    <div class="el" style="font-size:11px">📅 1년 전 오늘 (시드)</div>
+    <div class="btn">앨범 넘겨 보기</div>
+  </div>
+</div>
+<p class="note">7번째 화면인 설정에는 알림 시각, 말투(~했다 / ~했어요), 자주 나오는 이름 사전(받아쓰기 보정용), AI 전송 동의 관리, 데이터 내보내기·전체 삭제, 오픈소스 라이선스를 둡니다. 온보딩은 소개 슬라이드 없이 <b>샘플 음성 한 개로 페이지가 만들어지는 장면</b>부터 보여 주고, 마이크와 사진 권한은 처음 쓸 때 묻습니다.</p>
+
+<h3>일기 페이지 디자인 방향: AI 티 안 나게</h3>
+<div class="grid2">
+  <div class="box">
+    <h3>은유: "사진 위에 쓴 손글씨 메모"</h3>
+    <ul class="clean">
+      <li>claude-ideas-3 분석의 원칙(제품만의 은유 하나)을 따릅니다. 이 앱의 은유는 <b>인화한 사진 뒷면이나 위에 볼펜으로 적은 한 줄</b>입니다.</li>
+      <li><b>사진이 주인공</b>입니다. 사진을 꽉 채우고, 글은 아래 1/3에 짧게 둡니다. 가독성을 위한 어두운 그라데이션은 사진 아래쪽에만 깔고, 블러 유리 효과는 쓰지 않습니다.</li>
+      <li>서체는 3~4개만 고르게 합니다. 명조(나눔명조 계열), 손글씨(OFL 한글 손글씨 서체 중에서 선정), 고딕(Pretendard)입니다. 서체마다 라이선스를 확인합니다.</li>
+      <li>날짜는 <b>"2026. 12. 3. 수"</b>처럼 필름 카메라 날짜 각인 느낌으로 작게 넣습니다.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>하지 말 것</h3>
+    <ul class="clean">
+      <li>✨ 반짝이, "AI가 작성했어요" 배지, 보라색 그라데이션, 로봇 아이콘 (표기 의무는 하단 작은 글씨로 대신합니다)</li>
+      <li>AI 생성 일러스트 배경, 스톡 사진 배경</li>
+      <li>"소중한 하루였다", "행복한 시간이었다" 같은 상투적인 마무리 문장. 프롬프트 금지 목록과 평가셋으로 막습니다.</li>
+      <li>모든 페이지가 같은 레이아웃이 되는 것. 사진의 밝기와 피사체 위치에 따라 글 위치와 색을 바꿉니다.</li>
+      <li>원문보다 3배 긴 글</li>
+    </ul>
+  </div>
+</div>
+
+<h3>데이터 구조 초안 (기기 저장, IndexedDB)</h3>
+<pre><code>Entry {                       // 하루 한 장 (여러 장도 허용)
+  id, date: "2026-12-03",     // 사용자가 정한 날짜 (PWA는 사진 EXIF로 제안)
+  transcript: string,         // 받아쓰기 원문 (항상 보관)
+  audioBlobId?: string,       // 원본 음성, 설정에서 끄면 저장 안 함
+  diary: { title, body, overlay, tone: "haeta"|"haeyo"|"memo", length: "short"|"normal"|"long" },
+  edited: boolean,            // 사용자가 직접 고쳤는지 → 말투 예시로 사용
+  people: string[],           // ["아들"] → Person과 연결
+  scene: string[], mood?: string,
+  photos: Photo[],
+  layout: { bgPhotoId?, paperColor?, font: "myeongjo"|"hand"|"gothic", textPos: "top"|"bottom", scrim: 0~1 },
+  createdAt, updatedAt
+}
+Photo {
+  id, blobId,                 // 리사이즈한 이미지 Blob (배경용 1440px)
+  source: "pwa"|"toss",
+  takenAt?: string,           // PWA에서 EXIF가 있을 때만
+  caption: string,            // 비전 모델의 한 줄 설명
+  tags: string[], score: number, role: "bg"|"sub"|"unused",
+  focus?: { x, y }            // 글을 피할 피사체 위치 (비전 모델 추정)
+}
+Person { id, name, relation: "child"|"spouse"|"coworker"|..., aliases: string[] }  // 받아쓰기 보정 사전 겸용
+MonthAlbum { month: "2026-11", entryIds[], recap: string, stats: { people, places, words } }
+Settings { remindAt: "21:30", tone, consentAt?, keepAudio: boolean }</code></pre>
+<p class="note">서버는 상태를 저장하지 않는 프록시(받아쓰기, 일기 생성, 사진 분석, 월간 회고 4개 API)로만 둡니다. 로그인이 없으니 기기를 바꾸면 일기가 사라집니다. 그래서 설정에 <b>"전체 내보내기(ZIP)"</b>를 1순위로 넣습니다. 앱인토스 WebView에서 IndexedDB가 얼마나 오래 유지되는지는 확인하지 못했습니다 <span class="b no">미확인</span>.</p>
+
+<!-- 5 -->
+<h2 id="road">5. 3주 로드맵과 리스크</h2>
+<div class="table-wrap road"><table>
+  <tr><th>주차</th><th>목표</th><th>할 일</th><th>에이전트 분담 (A 화면 / B 서버·플랫폼 / C 프롬프트·평가)</th></tr>
+  <tr><td>1주차</td><td>말하면 글이 나온다</td><td><b>첫날 앱인토스 샌드박스에서 마이크·앨범 API 동작 확인(가장 중요)</b> · PWA 뼈대(Vite + React, CSR) · 녹음 → 받아쓰기 → 일기 생성 · 일기 스키마 고정 · 기기 저장 · 가상 발화 30개와 기대 출력(말투, 길이, 지어내기 금지) 평가셋</td><td>A: 홈·말하기·본문 화면 / B: 프록시 API, <code>platform.pickPhotos()</code>·<code>platform.record()</code> 어댑터, 앱인토스 샌드박스 / C: 일기 프롬프트, 평가셋, 상투어 금지 목록</td></tr>
+  <tr><td>2주차</td><td>사진이 들어간 한 페이지</td><td>사진 고르기(PWA: input + EXIF / 앱인토스: fetchAlbumPhotos) · 비전 매칭 API · 페이지 렌더러(사진 + 글 + 그라데이션 + 서체) · 다른 사진 넘기기 · 페이지 이미지 저장·공유 · 저녁 알림 · 첫 사용 동의 화면</td><td>A: 페이지 렌더러와 편집 / B: 비전 API, 이미지 리사이즈, 푸시 / C: 사진 매칭 평가셋(가상 사진 묶음 10개), 글 위치 규칙</td></tr>
+  <tr><td>3주차</td><td>쌓이는 보상과 출시</td><td>사진 달력 · 월말 앨범과 회고 · 가족(아이) 묶음 보기 · 30일 시드 데이터와 데모 모드 · 앱인토스 체크리스트 대응과 검수 제출(평균 5일이 걸리므로 <b>3주차 초에 제출</b>) · 실기기 QA · 발표 자료</td><td>A: 달력·앨범·폴리싱 / B: 앱인토스 번들, 내보내기, QA / C: 회고 프롬프트, 시드 데이터, 발표</td></tr>
+</table></div>
+
+<h3>리스크</h3>
+<div class="table-wrap"><table>
+  <tr><th>리스크</th><th>가능성</th><th>대응</th></tr>
+  <tr><td><b>앱인토스에서 녹음이 안 됨</b></td><td class="p">중</td><td>1주차 첫날 확인합니다. 안 되면 앱인토스판은 텍스트 입력창 + 키보드 음성 입력으로 가고, 녹음 시연은 PWA로 합니다.</td></tr>
+  <tr><td><b>"자동으로 찾아 준다"는 기대와 실제의 차이</b></td><td class="p">높음</td><td>기획 단계에서 약속을 "집으면 골라 준다"로 바꿉니다. 피커를 여는 버튼 문구를 "오늘 사진 대충 고르기"로 해서 기대를 처음부터 맞춥니다.</td></tr>
+  <tr><td><b>AI가 내용을 부풀림</b></td><td class="p">중</td><td>스키마의 <code>invented</code> 필드와 평가셋으로 회귀 테스트를 돌립니다. 원문 보기를 항상 한 번의 탭 거리에 둡니다.</td></tr>
+  <tr><td><b>받아쓰기 오류(이름, 아이 말투)</b></td><td class="p">중</td><td>이름 사전을 STT 프롬프트에 넣습니다. 본문은 탭해서 바로 고칠 수 있게 합니다.</td></tr>
+  <tr><td><b>생성 대기 시간</b></td><td class="p">중</td><td>받아쓰기와 사진 분석을 병렬로 돌리고, 결과 모양 그대로의 스켈레톤을 보여 줍니다. 목표는 말을 멈춘 뒤 5초 이내입니다.</td></tr>
+  <tr><td><b>앱인토스 검수 반려</b></td><td class="p">중</td><td>3주차 첫날 제출하고, 반려 사유를 고칠 시간을 남겨 둡니다. 사진 권한을 쓰는 이유를 앱 정보에 분명히 적습니다.</td></tr>
+  <tr><td><b>AI 일기 앱이 이미 많다는 심사위원 반응</b></td><td class="p">중</td><td>기능 비교 대신 <b>결과물 한 장의 품질</b>과 "말 8초, 탭 6번"이라는 숫자로 승부합니다. 주인이 실제로 2주 동안 쓴 기록을 발표에 넣습니다.</td></tr>
+  <tr><td><b>기기 저장이라 데이터가 사라짐</b></td><td class="p">낮음(공모전 단계)</td><td>내보내기 기능을 둡니다. 계정 동기화는 공모전 이후 과제로 둡니다.</td></tr>
+</table></div>
+
+<!-- 6 -->
+<h2 id="platform">6. 플랫폼 추천: PWA로 만들고 앱인토스로 낸다</h2>
+<p>주인 결정에 따라 타깃은 <b>PWA와 토스 앱인토스</b> 두 가지입니다. 아래는 둘을 어떤 순서와 구조로 가져갈지에 대한 추천입니다.</p>
+<div class="table-wrap"><table>
+  <tr><th>항목</th><th>PWA</th><th>앱인토스</th></tr>
+  <tr><td>사진 고르기</td><td class="y">input 피커, 원본 파일</td><td class="y">fetchAlbumPhotos, 리사이즈된 base64</td></tr>
+  <tr><td>오늘 사진 걸러 내기 (EXIF 날짜)</td><td class="p">대체로 됨 <span class="b unc">확실하지 않음</span></td><td class="n">안 됨 <span class="b off">공식</span></td></tr>
+  <tr><td>녹음</td><td class="y">MediaRecorder</td><td class="p">확인 필요 <span class="b unc">확실하지 않음</span></td></tr>
+  <tr><td>알림</td><td class="p">Android는 됨. iOS는 홈 화면에 추가했을 때만</td><td class="n">미확인</td></tr>
+  <tr><td>배포 속도</td><td class="y">당일</td><td class="p">검수 2~3영업일, 평균 5일 <span class="b off">공식</span></td></tr>
+  <tr><td>사용자 접근성</td><td class="p">링크·QR로 바로. 설치율은 낮음</td><td class="y">토스 안에서 바로 열림, 사용자 지표가 남음</td></tr>
+  <tr><td>제약</td><td>iOS 설치 안내 필요</td><td>CSR만 가능, 토스 로그인만 허용, AI 고지·라벨 필요</td></tr>
+</table></div>
+<div class="rec">
+  <h3>추천: 코드 하나, 어댑터 둘</h3>
+  <ol class="clean">
+    <li><b>PWA로 먼저 만듭니다.</b> 개발과 시연이 가장 빠르고, EXIF 날짜 덕분에 사진 매칭이 가장 잘 되는 플랫폼입니다. 무대 시연의 주 화면은 PWA로 합니다.</li>
+    <li><b>처음부터 앱인토스 규칙에 맞춰 만듭니다.</b> CSR 빌드(Next.js SSR 대신 Vite), 로그인 없음, 기기 저장, 첫 사용 AI 동의, 결과물 하단 표기를 지킵니다. 이렇게 하면 앱인토스 이식이 "어댑터 교체 + SDK 연결"로 끝납니다.</li>
+    <li><b>플랫폼 차이는 어댑터 2개에 몰아넣습니다.</b> <code>pickPhotos(): Photo[]</code>(PWA는 input + exifr, 앱인토스는 fetchAlbumPhotos + base64)와 <code>record(): Blob | null</code>(실패하면 텍스트 입력으로 대체)입니다. 나머지 화면과 프롬프트는 같은 코드를 씁니다.</li>
+    <li><b>앱인토스는 "출시 증빙과 실사용자"용입니다.</b> 3주차 초에 검수를 제출하고, 출시 후 토스 사용자 지표를 발표에 씁니다(claude-ideas-1의 출시 경로 분석과 같은 결론).</li>
+  </ol>
+  <p class="note">앱인토스 미니앱으로 내면 토스 TDS를 정식으로 쓸 수 있습니다(claude-ideas-3). 하지만 이 앱은 "사진 위 손글씨"라는 감성이 핵심이라 페이지 렌더러는 자체 디자인으로 하고, 설정 같은 주변 화면에만 TDS를 쓰는 것을 권합니다.</p>
+</div>
+
+<!-- 부록 -->
+<h2 id="appendix">부록. 나중에 Capacitor로 Android APK를 낼 때</h2>
+<div class="grid2">
+  <div class="box">
+    <h3>얻는 것</h3>
+    <ul class="clean">
+      <li><b>진짜 "자동 찾기"</b>: 사진첩 접근 권한으로 오늘 찍은 사진을 날짜로 직접 조회할 수 있습니다(<code>@capacitor-community/media</code> 등). 피커를 열지 않아도 "오늘 사진 7장 중에서 골랐어요"가 됩니다.</li>
+      <li><b>원본 EXIF와 위치</b>: <code>ACCESS_MEDIA_LOCATION</code> 권한으로 위치 정보를 읽을 수 있어 "회사", "공원" 같은 장소를 추론할 수 있습니다 <span class="b unc">확실하지 않음</span>.</li>
+      <li>로컬 알림, 홈 화면 위젯, 공유 시트(다른 앱에서 사진 보내기), 햅틱</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>추가 비용</h3>
+    <ul class="clean">
+      <li><b>Google Play 사진 권한 정책</b>: Android 13 이상을 타깃으로 하면 <code>READ_MEDIA_IMAGES</code>는 시스템 피커로 핵심 기능을 할 수 없을 때만 쓸 수 있고, Play Console에 사유 신고서를 내야 합니다 <span class="b off">공식</span>. 일기 앱이 "광범위 접근이 필요한 앱"으로 인정될지는 확실하지 않습니다 <span class="b unc">확실하지 않음</span>. 원스토어는 이 정책이 없는 것으로 보이지만 확인하지 못했습니다 <span class="b no">미확인</span>.</li>
+      <li>개인 계정은 테스터 12명이 14일 동안 참여해야 출시할 수 있습니다(claude-ideas-1).</li>
+      <li>네이티브 플러그인 연결, 권한 화면, 실기기 빌드와 QA에 약 3~5일이 더 듭니다 <span class="b est">추정</span>.</li>
+      <li>iOS로 확장하면 Apple 5.1.2(i)(제3자 AI 전송 동의)와 4.2(최소 기능) 심사 대응이 추가됩니다.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>다음에 정할 것</h3>
+<ul class="clean">
+  <li>주인이 쓰는 앱이 Google Play의 <b>"팔레토"(com.and.paletto)</b>가 맞는지 확인하고, 그 앱에서 가장 좋아하는 화면을 캡처로 받기(디자인 기준점으로 씁니다)</li>
+  <li>일기 기본 말투: "~했다"(일기체)와 "~했어요" 중 무엇으로 할지</li>
+  <li>가족·아이 확장을 발표 마지막 30초에 넣을지, 메인 스토리로 올릴지(아이 사진의 개인정보 설명 부담이 함께 커집니다)</li>
+  <li>공모전 요강의 "출시" 인정 범위(웹 URL, 앱인토스 미니앱)와 사용 모델 제한 확인</li>
+</ul>
+
+<!-- 출처 -->
+<h2 id="refs">출처</h2>
+<p class="note">2026-12-03에 검색하거나 읽은 페이지입니다. 리뷰 집계 사이트와 SEO성 리뷰 블로그는 참고용으로만 썼습니다.</p>
+<h3>경쟁 앱</h3>
+<ul class="src">
+  <li><a href="https://play.google.com/store/apps/details?id=com.and.paletto&hl=ko&gl=US">팔레토 - Google Play</a> · <a href="http://www.apple-economy.com/news/articleView.html?idxno=31661">애플경제 오늘의 앱 (팔레토 타이포·색 필터)</a> · <a href="https://betalist.com/startups/paletto">BetaList: Paletto</a> · <a href="https://www.trendhunter.com/trends/typography-app">TrendHunter: Paletto</a> · <a href="https://nextpit.com/the-best-journal-diary-apps-android">NextPit 일기 앱 목록(2019 댓글)</a></li>
+  <li><a href="https://apps.apple.com/KR/app/id1553223828">하루콩 - App Store</a> · <a href="https://apps.appfollow.io/ios/harukong/1553223828?country=kr">AppFollow: 하루콩</a></li>
+  <li><a href="https://play.google.com/store/apps/details?id=net.daylio">Daylio - Google Play</a> · <a href="https://apppricinglab.com/iap/apple/1194023242">Daylio 인앱 가격</a> · <a href="https://www.choosingtherapy.com/daylio-app-review/">Choosing Therapy: Daylio 리뷰</a> · <a href="https://daylio.net/faq/docs/daylio-faq/about/daylio-premium-features/">Daylio Premium FAQ</a></li>
+  <li><a href="https://dayoneapp.com/pricing">Day One 요금제</a> · <a href="https://dayoneapp.com/guides/premium-subscription/day-one-pricing-features-guide/">Day One 가격·기능 가이드</a> · <a href="https://9to5mac.com/2026/04/08/day-one-journaling-app-introduces-gold-plan-with-ai-summaries-and-daily-chat/">9to5Mac: Day One Gold (2026-04)</a> · <a href="https://dayoneapp.com/features/journaling-suggestions/">Day One Journaling Suggestions</a></li>
+  <li><a href="https://apps.apple.com/app/id6451135127">Rosebud - App Store</a> · <a href="https://blog.mylifenote.ai/rosebud-review/">Rosebud 리뷰 2026 (경쟁사 블로그)</a> · <a href="https://makerstack.co/reviews/rosebud-review/">Makerstack: Rosebud 리뷰</a></li>
+  <li><a href="https://apps.apple.com/app/id1241229134">Reflectly - App Store</a> · <a href="https://www.commonsensemedia.org/app-reviews/reflectly-journaldiary">Common Sense Media: Reflectly</a></li>
+  <li><a href="https://apps.apple.com/kr/app/id587823548">1 Second Everyday - App Store</a></li>
+  <li><a href="https://apps.apple.com/kr/app/%EB%94%94%EB%A1%9C%EA%B7%B8-%EC%82%AC%EC%A7%84-%EC%9D%BC%EA%B8%B0-%EC%97%AC%ED%96%89-%EA%B8%B0%EB%A1%9D-%ED%83%80%EC%9E%84%EB%9D%BC%EC%9D%B8-%EB%8B%A4%EC%9D%B4%EC%96%B4%EB%A6%AC/id6451177080?l=ko">디로그 - App Store</a> · <a href="https://apps.apple.com/app/id6763523333">머머 다이어리</a> · <a href="https://apps.apple.com/app/saylog/id6759184935">SayLog</a> · <a href="https://apps.apple.com/kr/app/%EB%A7%90%EB%A1%9C-%EA%B0%90%EC%A0%95%EC%9D%BC%EA%B8%B0-ai-%EB%8B%A4%EC%9D%B4%EC%96%B4%EB%A6%AC-%EA%B0%90%EC%82%AC%EC%9D%BC%EA%B8%B0-%EA%B3%A0%EB%AF%BC%EC%83%81%EB%8B%B4/id6752219895">말로 감정일기</a> · <a href="https://apps.apple.com/us/app/onediary-%EB%A9%94%EB%AA%A8-%EB%B0%8F-%EC%A0%80%EB%84%90/id1610312891?l=ko">OneDiary</a> · <a href="https://apps.apple.com/kr/app/%EC%BB%AC%EB%A1%9C%EA%B7%B8-ai-%EC%9D%BC%EA%B8%B0/id6744907007">컬로그</a> · <a href="https://apps.apple.com/us/app/%EB%8D%B0%EC%9D%B4%ED%8C%94%EB%A0%88%ED%8A%B8-%EB%82%98%EB%A7%8C%EC%9D%98-%EC%BB%AC%EB%9F%AC%EB%A1%9C-%EC%B1%84%EC%9A%B0%EB%8A%94-%EA%B0%90%EC%A0%95-%EC%9D%BC%EA%B8%B0/id6745035023?l=ko">데이팔레트</a></li>
+</ul>
+<h3>기술</h3>
+<ul class="src">
+  <li><a href="https://developers-apps-in-toss.toss.im/bedrock/reference/framework/%EC%82%AC%EC%A7%84/fetchAlbumPhotos.html">앱인토스 fetchAlbumPhotos</a> · <a href="https://developers-apps-in-toss.toss.im/documentation/sdk/domains-api/device/device.getalbumitems">Device.getAlbumItems</a> · <a href="https://developers-apps-in-toss.toss.im/documentation/sdk/domains-api/device/device.getphotos">Device.getPhotos</a> · <a href="https://developers-apps-in-toss.toss.im/documentation/common/permission/album">앨범 권한</a> · <a href="https://developers-apps-in-toss.toss.im/documentation/common/permission">권한 목록(마이크 "지원 예정")</a> · <a href="https://techchat-apps-in-toss.toss.im/t/topic/108">앱인토스 커뮤니티: 앨범 권한 버그 문의</a></li>
+  <li><a href="https://bugs.webkit.org/show_bug.cgi?id=257534">WebKit 257534: iOS 업로드 시 GPS 제거</a> · <a href="https://bugs.webkit.org/show_bug.cgi?id=263192">WebKit 263192: 카메라 촬영본 GPS 제거</a> · <a href="https://bugs.webkit.org/show_bug.cgi?id=207088">WebKit 207088: EXIF 제거</a> · <a href="https://developer.apple.com/forums/thread/733292?answerId=758148022">Apple 포럼: 피커 옵션으로 위치 포함</a> · <a href="https://discussionsjapan.apple.com/thread/10117527">Apple 커뮤니티(일본): iPadOS 17 이후 GPS 유지 보고</a></li>
+  <li><a href="https://issuetracker.google.com/issues/243294058">Google 이슈트래커: Android 사진 피커 위치 제거</a> · <a href="https://www.androidauthority.com/android-photo-picker-location-3683074/">Android Authority: 사진 피커 위치 정보</a></li>
+  <li><a href="https://support.google.com/googleplay/android-developer/answer/14115180">Google Play 사진·동영상 권한 정책</a> · <a href="https://github.com/capacitor-community/media">capacitor-community/media</a></li>
+  <li><a href="https://developers.openai.com/api/docs/models/gpt-4o-mini-transcribe">OpenAI gpt-4o-mini-transcribe</a> · <a href="https://developers.openai.com/api/docs/models/gpt-4o-transcribe">OpenAI gpt-4o-transcribe</a> · <a href="https://tokenmix.ai/blog/gpt-4o-transcribe-speech-to-text-api-guide-2026">TokenMix: 분당 가격 추정(2차 출처)</a></li>
+</ul>
+<h3>개인정보·법령</h3>
+<ul class="src">
+  <li><a href="https://www.lawtimes.co.kr/news/articleView.html?idxno=222055">법률신문: 개인정보위 「생성형 AI 서비스 이용자를 위한 개인정보 보호 가이드」</a> · <a href="https://mobile.newsis.com/view/NISX20260424_0003604909">뉴시스: 개인정보 처리방침 작성지침 개정(2026-04)</a> · <a href="https://smartcity.go.kr/?p=48889">생성형 AI 개발·활용 개인정보 처리 안내서(2025-08)</a></li>
+  <li><a href="https://www.newsis.com/view/NISX20260121_0003485509">뉴시스: AI 생성물 표시 의무(2026-01-21)</a></li>
+  <li>앱인토스 정책, Apple·Google 심사 기준: <code>claude-ideas-1/docs/store-launch-analysis.html</code>의 출처 목록 참고</li>
+</ul>
+
+<footer>
+  입력 자료: README.md, index.html, docs/app-ideas-round1.html, claude-ideas-1/docs/store-launch-analysis.html, claude-ideas-3/docs/design-assets-analysis.html. 비용과 일정은 Claude의 추정이고, 가격·평점·정책은 바뀔 수 있으니 개발과 제출 전에 다시 확인해야 합니다. 법률 자문이 아닙니다.
+</footer>
+
+</div>
+</body>
+</html>

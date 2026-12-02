@@ -13,6 +13,10 @@ Orca에서 워크트리를 나눠 여러 AI 에이전트가 따로 분석하고,
 | [`SUMMARY.md`](SUMMARY.md) | 종합 분석과 최종 추천 | Claude |
 | [`ideas-codex.md`](ideas-codex.md) | 아이디어 5개 분석 | Codex |
 | [`ideas-cursor.md`](ideas-cursor.md) | 아이디어 5개 분석 | Cursor |
+| [`docs/app-ideas-round1.html`](docs/app-ideas-round1.html) | 1라운드: 매일 여는 GPT 앱 아이디어 10개와 리텐션 원칙 | Claude |
+| [`docs/store-launch-analysis.html`](docs/store-launch-analysis.html) | 스토어 출시 경로 분석 (PWA → 원스토어 → 앱인토스) | Claude |
+| [`docs/design-assets-analysis.html`](docs/design-assets-analysis.html) | 무료 디자인 리소스 라이선스와 AI 티 없애기 | Claude |
+| [`docs/diary-app-round2.html`](docs/diary-app-round2.html) | 2라운드: 음성 사진 일기 앱 심층 기획 (PWA + 앱인토스) | Claude |
 
 Markdown 파일은 각 에이전트가 쓴 원본이라 그대로 두었습니다.
 
