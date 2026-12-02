@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>일기 앱 디자인 시안</title>
+<meta name="description" content="음성 사진 일기 앱(가칭 말한장)의 핵심 화면 정적 시안. 인화 사진 은유, 라이트/다크, 앱인토스 빌드.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<style>
+/* ---------- 토큰 (docs/DESIGN.md와 같은 값) ---------- */
+.t-light, :root {
+  --paper:#F6F3EC; --paper-2:#ECE7DC; --paper-3:#E0D9CA; --rule:#D8D1C1; --print:#FBFAF7;
+  --ink:#1E1C19; --ink-2:#4B4740; --ink-3:#6E695F;
+  --stamp:#D9541E; --stamp-text:#A93E10; --stamp-soft:#F6DCCB; --error:#B3261E;
+  --sh-print:0 1px 2px rgba(30,28,25,.10), 0 8px 20px rgba(30,28,25,.08);
+  --sh-sheet:0 -8px 24px rgba(30,28,25,.10);
+}
+.t-dark {
+  --paper:#161513; --paper-2:#201E1B; --paper-3:#2B2824; --rule:#36322C; --print:#E9E5DC;
+  --ink:#ECE6DA; --ink-2:#C4BDAF; --ink-3:#9C9587;
+  --stamp:#F0814F; --stamp-text:#F59A70; --stamp-soft:#4A2A1C; --error:#F2867C;
+  --sh-print:0 0 0 1px rgba(255,255,255,.06);
+  --sh-sheet:none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper:#161513; --paper-2:#201E1B; --paper-3:#2B2824; --rule:#36322C; --print:#E9E5DC;
+    --ink:#ECE6DA; --ink-2:#C4BDAF; --ink-3:#9C9587; --stamp:#F0814F; --stamp-text:#F59A70; --stamp-soft:#4A2A1C;
+  }
+}
+:root[data-theme="dark"] {
+  --paper:#161513; --paper-2:#201E1B; --paper-3:#2B2824; --rule:#36322C; --print:#E9E5DC;
+  --ink:#ECE6DA; --ink-2:#C4BDAF; --ink-3:#9C9587; --stamp:#F0814F; --stamp-text:#F59A70; --stamp-soft:#4A2A1C;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink);
+  font:16px/1.65 "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  letter-spacing:-0.01em; word-break:keep-all; overflow-wrap:anywhere; }
+.wrap { max-width:1080px; margin:0 auto; padding:40px 16px 80px; }
+header.doc h1 { font-size:30px; line-height:1.3; letter-spacing:-0.03em; margin:0 0 6px; font-weight:800; }
+header.doc p { color:var(--ink-3); margin:0; }
+nav.toc { display:flex; flex-wrap:wrap; gap:4px 16px; margin:22px 0 0; padding:10px 0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule);
+  font-size:14px; position:sticky; top:0; background:var(--paper); z-index:5; }
+nav.toc a { color:var(--ink-2); text-decoration:none; }
+nav.toc a:hover { color:var(--stamp-text); }
+h2 { font-size:22px; letter-spacing:-0.02em; margin:56px 0 8px; scroll-margin-top:56px; font-weight:750; }
+h3 { font-size:17px; margin:24px 0 6px; }
+a { color:var(--stamp-text); }
+.lead { font-size:17px; }
+.muted { color:var(--ink-3); }
+.note { color:var(--ink-3); font-size:14px; }
+ul.clean { padding-left:20px; margin:8px 0; }
+.decide { border-left:3px solid var(--stamp); padding:4px 0 4px 16px; margin:18px 0; }
+.decide p { margin:4px 0; }
+table { border-collapse:collapse; width:100%; font-size:14px; margin:10px 0; }
+th, td { text-align:left; border-bottom:1px solid var(--rule); padding:8px 10px 8px 0; vertical-align:top; }
+th { color:var(--ink-3); font-weight:600; }
+.tbl { overflow-x:auto; }
+
+/* 스와치 */
+.swatches { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px,1fr)); gap:10px; margin:12px 0; }
+.sw { font-size:12px; line-height:1.35; }
+.sw i { display:block; height:44px; border-radius:6px; border:1px solid rgba(0,0,0,.08); margin-bottom:5px; }
+.sw b { display:block; font-size:13px; }
+.typo { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:18px; margin:12px 0; }
+.typo div { border-top:1px solid var(--rule); padding-top:8px; }
+.typo .s { font-size:12px; color:var(--ink-3); }
+
+/* ---------- 휴대폰 프레임 ---------- */
+.pair { display:flex; flex-wrap:wrap; gap:28px; margin:18px 0 8px; }
+.ph-wrap { display:flex; flex-direction:column; gap:8px; }
+.ph-label { font-size:13px; color:var(--ink-3); }
+.phone { width:300px; height:624px; border-radius:38px; border:8px solid #121110; overflow:hidden; position:relative;
+  background:var(--paper); color:var(--ink); font-size:15px; line-height:1.55; display:flex; flex-direction:column; }
+.status { height:30px; flex:none; display:flex; justify-content:space-between; align-items:center; padding:0 22px 0 26px; font-size:12px; font-weight:600; }
+.status .r { display:flex; gap:4px; font-size:13px; }
+.scr { flex:1; display:flex; flex-direction:column; padding:0 20px; min-height:0; position:relative; }
+.topbar { height:44px; display:flex; align-items:center; justify-content:space-between; flex:none; }
+.topbar .ic { display:flex; gap:4px; }
+.icb { width:40px; height:40px; display:grid; place-items:center; font-size:22px; color:var(--ink-2); border-radius:12px; }
+.disp { font-size:32px; font-weight:800; letter-spacing:-0.03em; line-height:1.2; }
+.title { font-size:22px; font-weight:750; letter-spacing:-0.02em; line-height:1.35; text-wrap:balance; }
+.cap { font-size:12px; color:var(--ink-3); font-weight:500; letter-spacing:.01em; }
+.lbl { font-size:14px; font-weight:600; }
+.spacer { flex:1; }
+.btn { height:54px; border-radius:12px; background:var(--ink); color:var(--paper); display:grid; place-items:center; font-weight:700; font-size:16px; flex:none; }
+.tbtn { height:44px; display:grid; place-items:center; color:var(--ink-2); font-size:14px; font-weight:600; flex:none; }
+.homebar { height:22px; flex:none; display:grid; place-items:center; }
+.homebar::after { content:""; width:110px; height:4px; border-radius:4px; background:var(--ink); opacity:.85; }
+
+/* 사진 플레이스홀더 (CSS 그라데이션, 저작권 없음) */
+.g-lamp { background:radial-gradient(120% 90% at 32% 30%, #f6cf8c 0, #d0843f 22%, #7a4326 50%, #2b1810 100%); }
+.g-dusk { background:linear-gradient(180deg,#2d3a5c 0%,#7d5a7c 40%,#e39a6a 66%,#34261f 67%,#1f1713 100%); }
+.g-park { background:linear-gradient(170deg,#d9e6cc 0%,#93b27a 38%,#55783f 70%,#2d3d22 100%); }
+.g-coffee { background:radial-gradient(circle at 58% 42%, #efe1c9 0 15%, #6d4528 16% 27%, #cdb79a 28% 34%, #9b8466 35%, #5b4a38 100%); }
+.g-sea { background:linear-gradient(180deg,#c6dcea 0%,#86adc6 42%,#3f6d89 58%,#dccca9 59%,#b29a72 100%); }
+.g-street { background:linear-gradient(165deg,#5a5f6a 0%,#2a2c32 52%,#c79f55 53%,#6e5a39 100%); }
+.g-snow { background:linear-gradient(180deg,#eef1f3 0%,#cbd3d9 58%,#98a3ac 100%); }
+.g-cake { background:radial-gradient(70% 55% at 50% 62%, #fff4ea 0 35%, #f0b9a4 36% 48%, #6e3a2e 49% 52%, #2a1d1a 53%); }
+.g-rain { background:linear-gradient(195deg,#7d8a93 0%,#4f5b63 50%,#2d3439 100%); }
+.g-kid { background:radial-gradient(60% 50% at 50% 70%, #f2c8a2 0 30%, #9b6b4b 31% 40%, #e7d6bb 41%, #b99c78 100%); }
+
+/* ---------- 인화 카드 ---------- */
+.print { background:var(--print); padding:10px 10px 0; border-radius:2px; box-shadow:var(--sh-print); color:#1E1C19; }
+.print .photo { position:relative; aspect-ratio:4/4.6; overflow:hidden; }
+.print.margin .photo { aspect-ratio:1/1; }
+.print .scrim { position:absolute; inset:0; background:linear-gradient(to top, rgba(0,0,0,.58) 0%, rgba(0,0,0,.28) 28%, rgba(0,0,0,0) 46%); }
+.print .scrim.top { background:linear-gradient(to bottom, rgba(0,0,0,.55) 0%, rgba(0,0,0,.25) 26%, rgba(0,0,0,0) 44%); }
+.print .over { position:absolute; left:14px; right:14px; bottom:30px; color:#fff; font-family:"Gowun Batang", serif; font-weight:700;
+  font-size:19px; line-height:1.5; text-wrap:balance; }
+.print .over.top { bottom:auto; top:14px; }
+.stampd { position:absolute; right:12px; bottom:10px; color:#E0632A; font-size:12px; font-weight:600; letter-spacing:.12em;
+  font-variant-numeric:tabular-nums; text-shadow:0 0 1px rgba(217,84,30,.6); font-family:"Pretendard Variable", Pretendard, sans-serif; }
+.print .memo { padding:12px 6px 4px; font-family:"Gowun Batang", serif; font-size:16px; line-height:1.6; color:#1E1C19; text-wrap:pretty; }
+.print .memo.hand { font-family:"Nanum Pen Script", cursive; font-size:25px; line-height:1.2; }
+.print .foot { font-size:9.5px; color:#6E695F; padding:7px 2px 8px; letter-spacing:.01em; font-family:"Pretendard Variable", Pretendard, sans-serif; }
+.print.blank .paperbody { aspect-ratio:4/4.6; background:#F3EEE3; position:relative; padding:40px 18px 18px; font-family:"Gowun Batang", serif; font-size:19px; line-height:1.6; font-weight:700; }
+.print.blank .stampd { left:16px; right:auto; top:14px; bottom:auto; }
+
+/* 홈 */
+.slot { border:1.5px dashed var(--rule); border-radius:2px; height:210px; display:flex; flex-direction:column; justify-content:flex-end; padding:16px; gap:2px; margin-top:16px; }
+.mini-sheet { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-top:8px; }
+.mini-sheet span { aspect-ratio:1; position:relative; font-size:8.5px; color:var(--ink-3); padding:1px 3px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.mini-sheet span:not([class*="g-"]) { background:var(--paper-2); }
+.mini-sheet span.f { color:#fff; }
+.mini-sheet span.today { box-shadow:inset 0 0 0 2px var(--stamp); color:var(--stamp-text); font-weight:700; }
+.mini-sheet span.x { background:transparent; }
+.rec-area { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 0 4px; flex:none; }
+.recbtn { width:76px; height:76px; border-radius:999px; background:var(--stamp); display:grid; place-items:center; color:#fff; font-size:32px; position:relative; }
+.sectrow { display:flex; justify-content:space-between; align-items:baseline; margin-top:18px; }
+
+/* 녹음 중 */
+.transcript { margin-top:16px; font-size:17px; line-height:1.65; color:var(--ink-2); position:relative; }
+.transcript p { margin:0 0 4px; }
+.transcript .fade { opacity:.35; }
+.transcript b { color:var(--ink); font-weight:500; }
+.caret { display:inline-block; width:2px; height:18px; background:var(--stamp); vertical-align:-3px; margin-left:2px; }
+.rec-live { display:flex; flex-direction:column; align-items:center; gap:10px; padding-bottom:6px; flex:none; }
+.timer { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:.02em; }
+.ring-wrap { width:140px; height:140px; display:grid; place-items:center; position:relative; }
+.ring { position:absolute; inset:14px; border-radius:999px; background:var(--stamp-soft); transform:scale(1.16); }
+.ring.r2 { inset:14px; opacity:.5; transform:scale(1.28); }
+.recbtn.big { width:88px; height:88px; }
+.stopsq { width:26px; height:26px; background:#fff; border-radius:4px; }
+.hint { font-size:13px; color:var(--ink-3); }
+.ta { margin-top:14px; border-radius:12px; background:var(--paper-2); padding:14px; min-height:150px; font-size:16px; line-height:1.6; color:var(--ink); }
+.ta .ph { color:var(--ink-3); }
+
+/* 사진 고르기 */
+.tray { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin-top:14px; }
+.tray > div { aspect-ratio:1; border-radius:6px; position:relative; }
+.tray .dim { opacity:.35; }
+.tray .tag { position:absolute; left:5px; bottom:4px; font-size:10px; color:#fff; font-weight:600; text-shadow:0 1px 2px rgba(0,0,0,.5); }
+.tray .add { background:var(--paper-2); display:grid; place-items:center; color:var(--ink-3); font-size:24px; }
+.tray .picked { box-shadow:0 0 0 2px var(--paper), 0 0 0 4px var(--stamp); }
+.tray .chk { position:absolute; right:5px; top:5px; width:20px; height:20px; border-radius:999px; background:var(--stamp); color:#fff; display:grid; place-items:center; font-size:12px; }
+.info { margin-top:14px; font-size:13px; color:var(--ink-2); background:var(--paper-2); border-radius:12px; padding:10px 12px; }
+
+/* 현상 중 */
+.developing .photo .img { position:absolute; inset:0; opacity:.45; filter:saturate(.25) brightness(1.25); }
+.developing .photo { background:var(--paper-3); }
+.developing .foot { color:transparent; }
+.steps { margin-top:16px; display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.steps .done { color:var(--ink-3); text-decoration:line-through; text-decoration-color:var(--rule); }
+.steps .now { color:var(--ink); font-weight:600; }
+.steps .next { color:var(--ink-3); opacity:.6; }
+
+/* 결과 */
+.ctrl { display:flex; justify-content:space-between; align-items:center; margin-top:12px; font-size:14px; color:var(--ink-2); font-weight:600; }
+.ctrl span { display:flex; align-items:center; gap:4px; height:40px; }
+.seg { display:flex; border:1px solid var(--rule); border-radius:999px; padding:3px; margin-top:4px; font-size:13px; font-weight:600; }
+.seg span { flex:1; text-align:center; padding:6px 0; border-radius:999px; color:var(--ink-2); }
+.seg .on { background:var(--ink); color:var(--paper); }
+
+/* 시트 */
+.dimbg { position:absolute; inset:0; background:rgba(20,18,16,.45); }
+.sheet { position:absolute; left:0; right:0; bottom:0; height:78%; background:var(--paper); border-radius:22px 22px 0 0; box-shadow:var(--sh-sheet); padding:10px 20px 0; display:flex; flex-direction:column; }
+.t-dark .sheet { background:var(--paper-2); }
+.handle { width:36px; height:4px; border-radius:4px; background:var(--rule); margin:0 auto 12px; flex:none; }
+.body-serif { font-family:"Gowun Batang", serif; font-size:16.5px; line-height:1.85; margin:8px 0 0; }
+.body-serif .edit { background:var(--paper-2); box-shadow:0 2px 0 var(--stamp); }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.chip { border:1px solid var(--rule); border-radius:999px; padding:4px 11px; font-size:13px; font-weight:600; color:var(--ink-2); }
+.fonts { display:flex; gap:8px; margin-top:12px; }
+.fonts span { flex:1; border:1px solid var(--rule); border-radius:12px; height:52px; display:grid; place-items:center; font-size:22px; }
+.fonts .on { border:2px solid var(--ink); }
+.linkrow { display:flex; justify-content:space-between; align-items:center; font-size:13px; color:var(--ink-3); margin-top:10px; }
+
+/* 월간 */
+.bignum { font-size:52px; font-weight:800; letter-spacing:-0.04em; line-height:1; font-variant-numeric:tabular-nums; }
+.sheetgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-top:14px; }
+.sheetgrid span { aspect-ratio:1; font-size:8.5px; color:#fff; padding:1px 3px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.sheetgrid span.e { color:var(--ink-3); background:var(--paper-2); }
+.sheetgrid span.w { background:var(--print); color:#6E695F; font-family:"Gowun Batang", serif; font-size:13px; display:grid; place-items:center; padding:0; }
+.sheetgrid span.x { background:transparent; }
+.recap { margin-top:14px; font-size:14.5px; line-height:1.65; }
+.ago { display:flex; gap:10px; align-items:center; margin-top:12px; padding:10px 0; border-top:1px solid var(--rule); }
+.ago i.th { width:44px; height:44px; border-radius:6px; flex:none; }
+
+/* 앱인토스 */
+.tossnav { height:44px; flex:none; display:flex; align-items:center; justify-content:space-between; padding:0 12px; background:#fff;
+  border-bottom:1px solid #e5e5e5; color:#333; font-size:15px; font-weight:600; position:relative; }
+.tossnav .tag2 { position:absolute; left:50%; top:46px; transform:translateX(-50%); font-size:10px; background:#333; color:#fff; padding:1px 6px; border-radius:4px; white-space:nowrap; font-weight:500; z-index:2; }
+.tossnav .pill { display:flex; gap:10px; border:1px solid #ddd; border-radius:999px; padding:3px 10px; font-size:14px; }
+
+/* 카드 레이아웃 섹션 */
+.cards3 { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:24px; margin:16px 0; align-items:start; }
+.cards3 figure { margin:0; }
+.cards3 figcaption { font-size:13px; color:var(--ink-2); margin-top:10px; }
+.cards3 figcaption b { color:var(--ink); }
+.ondark { background:#161513; padding:18px; border-radius:6px; }
+.ann { font-size:12px; color:var(--ink-3); }
+
+@media (max-width:640px) {
+  .pair { justify-content:center; }
+  h2 { font-size:20px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="doc">
+  <h1>말로 남기는 사진 일기, 디자인 시안</h1>
+  <p>Festival_GPT · 음성 사진 일기 앱(가칭 “말한장”) · 2026-12-03 · Claude 작성 · 정적 HTML/CSS 시안이며 실제 앱 코드는 아닙니다</p>
+</header>
+<nav class="toc">
+  <a href="#decision">결정 요약</a><a href="#tokens">색·서체</a><a href="#cards">일기 카드 규칙</a>
+  <a href="#s1">홈</a><a href="#s2">말하기</a><a href="#s3">사진 고르기</a><a href="#s4">현상 중</a>
+  <a href="#s5">완성 카드</a><a href="#s6">본문 고치기</a><a href="#s7">월간 앨범</a><a href="#toss">앱인토스</a>
+</nav>
+
+<section id="decision">
+<h2>결정 요약</h2>
+<p class="lead">이전 디자인 분석(“종이 안내문 + 형광펜”)은 1순위였던 생활 안내문 앱 기준이었습니다. 일기 앱은 결과물이 감정이고 주인공이 사진이라, 은유를 <b>인화 사진(폴라로이드)</b>으로 바꿨습니다.</p>
+<div class="decide">
+  <p><b>은유</b> · 하루 = 인화한 사진 한 장. 종이 일기장은 “글을 쓰는” 앱처럼 보여 사진이 조연이 되고, 스크랩북은 스티커·배치 같은 손품을 다시 불러옵니다. 인화 사진은 “말하고 기다리면 한 장이 나온다”는 제품 흐름과 같습니다.</p>
+  <p><b>시그니처 두 개</b> · 주황색 필름 날짜 각인 <code>'26 12 03</code>, 그리고 GPT 생성 대기를 스피너 대신 보여 주는 “현상” 애니메이션. 그 밖의 장식은 없습니다.</p>
+  <p><b>색</b> · 종이색 배경 + 먹색 글자 + 강조색 하나(각인 주황 <code>#D9541E</code>). 토스 블루와 보라 그라데이션을 피합니다.</p>
+  <p><b>서체</b> · UI는 Pretendard, 일기 글은 고운바탕(기본)·나눔손글씨 펜·Pretendard 중 하나. 셋 다 SIL OFL 1.1.</p>
+  <p><b>다크</b> · 앱 배경만 바뀌고 일기 카드 안쪽은 그대로입니다(공유 이미지가 모드와 무관). 앱인토스는 다크모드를 지원하지 않아 라이트로 고정합니다.</p>
+</div>
+<p class="note">에이전트용 규칙 전체는 <a href="DESIGN.md">DESIGN.md</a>에 있습니다. 시안 속 사진은 모두 CSS 그라데이션 플레이스홀더라 저작권 문제가 없습니다. 아이콘은 Phosphor(MIT), 서체는 Google Fonts·jsDelivr에서 불러옵니다.</p>
+</section>
+
+<section id="tokens">
+<h2>색과 서체</h2>
+<h3>라이트</h3>
+<div class="swatches">
+  <div class="sw"><i style="background:#F6F3EC"></i><b>paper</b>#F6F3EC 배경</div>
+  <div class="sw"><i style="background:#ECE7DC"></i><b>paper-2</b>#ECE7DC 눌림·입력</div>
+  <div class="sw"><i style="background:#E0D9CA"></i><b>paper-3</b>#E0D9CA 현상 전</div>
+  <div class="sw"><i style="background:#FBFAF7"></i><b>print</b>#FBFAF7 인화지</div>
+  <div class="sw"><i style="background:#1E1C19"></i><b>ink</b>#1E1C19 글·주 버튼</div>
+  <div class="sw"><i style="background:#6E695F"></i><b>ink-3</b>#6E695F 캡션</div>
+  <div class="sw"><i style="background:#D9541E"></i><b>stamp</b>#D9541E 유일한 강조</div>
+  <div class="sw"><i style="background:#F6DCCB"></i><b>stamp-soft</b>#F6DCCB 녹음 링</div>
+</div>
+<h3>다크 (PWA만)</h3>
+<div class="swatches">
+  <div class="sw"><i style="background:#161513"></i><b>paper</b>#161513</div>
+  <div class="sw"><i style="background:#201E1B"></i><b>paper-2</b>#201E1B</div>
+  <div class="sw"><i style="background:#2B2824"></i><b>paper-3</b>#2B2824</div>
+  <div class="sw"><i style="background:#E9E5DC"></i><b>print</b>#E9E5DC</div>
+  <div class="sw"><i style="background:#ECE6DA"></i><b>ink</b>#ECE6DA</div>
+  <div class="sw"><i style="background:#9C9587"></i><b>ink-3</b>#9C9587</div>
+  <div class="sw"><i style="background:#F0814F"></i><b>stamp</b>#F0814F</div>
+  <div class="sw"><i style="background:#4A2A1C"></i><b>stamp-soft</b>#4A2A1C</div>
+</div>
+<div class="typo">
+  <div><span class="s">UI · Pretendard 800 / 32</span><div style="font-size:32px;font-weight:800;letter-spacing:-0.03em">12월 3일</div></div>
+  <div><span class="s">일기 기본 · 고운바탕 700</span><div style="font-family:'Gowun Batang',serif;font-size:21px;font-weight:700">세 판 내리 졌다. 그래도 웃었다.</div></div>
+  <div><span class="s">일기 손글씨 · 나눔손글씨 펜</span><div style="font-family:'Nanum Pen Script',cursive;font-size:30px;line-height:1.2">세 판 내리 졌다. 그래도 웃었다.</div></div>
+  <div><span class="s">날짜 각인 · Pretendard 600, 자간 .12em</span><div style="color:#D9541E;font-weight:600;letter-spacing:.12em;font-variant-numeric:tabular-nums;font-size:18px;text-shadow:0 0 1px rgba(217,84,30,.6)">'26 12 03</div></div>
+</div>
+</section>
+
+<section id="cards">
+<h2>일기 카드 레이아웃 규칙</h2>
+<p>레이아웃은 GPT가 아니라 규칙이 고릅니다. 사진 분석에서 나온 피사체 위치(<code>focus</code>)와 아래 1/3의 밝기·복잡도를 봅니다. 그래서 날마다 같은 모양이 반복되지 않습니다.</p>
+<div class="cards3">
+  <figure>
+    <div class="print"><div class="photo g-lamp"><div class="scrim"></div><div class="over">세 판 내리 졌다.<br>그래도 웃었다.</div><span class="stampd">'26 12 03</span></div><div class="foot">말한 내용을 AI가 다듬었어요</div></div>
+    <figcaption><b>overlay · 사진 위 메모</b><br>아래 1/3이 단순하고 피사체가 위쪽일 때. 아래만 어둡게 깔고 흰 글 최대 2줄.</figcaption>
+  </figure>
+  <figure>
+    <div class="print"><div class="photo g-sea"><div class="scrim top"></div><div class="over top">바람이 세서<br>오래는 못 있었다.</div><span class="stampd">'26 11 16</span></div><div class="foot">말한 내용을 AI가 다듬었어요</div></div>
+    <figcaption><b>overlay · 글 위로</b><br>피사체가 아래쪽(focus.y &gt; 0.62)이면 글과 그라데이션을 위로 올립니다.</figcaption>
+  </figure>
+  <figure>
+    <div class="print margin"><div class="photo g-street"><span class="stampd">'26 11 28</span></div><div class="memo hand">야근하고 나오니 비가 그쳐 있었다. 편의점에서 붕어빵 아이스크림 하나.</div><div class="foot">말한 내용을 AI가 다듬었어요</div></div>
+    <figcaption><b>margin · 폴라로이드</b><br>아래가 복잡하거나 글이 2줄을 넘을 때. 사진은 정사각, 아래 여백에 먹색 글 최대 3줄. (손글씨 서체 예시)</figcaption>
+  </figure>
+  <figure>
+    <div class="print blank"><div class="paperbody"><span class="stampd">'26 11 21</span>사진은 없지만<br>오늘 처음으로<br>아들이 혼자 잤다.</div><div class="foot">말한 내용을 AI가 다듬었어요</div></div>
+    <figcaption><b>blank · 빈 인화지</b><br>“사진 없이 만들기”. 각인은 왼쪽 위, 글은 한 단계 크게.</figcaption>
+  </figure>
+</div>
+<div class="ondark" style="max-width:280px">
+  <div class="print"><div class="photo g-lamp"><div class="scrim"></div><div class="over">세 판 내리 졌다.<br>그래도 웃었다.</div><span class="stampd">'26 12 03</span></div><div class="foot">말한 내용을 AI가 다듬었어요</div></div>
+</div>
+<p class="ann">↑ 다크 배경 위의 같은 카드. 프레임 색만 <code>#E9E5DC</code>로 낮추고 안쪽은 바꾸지 않습니다.</p>
+<ul class="clean">
+  <li>비율 4:5(내보내기 1080×1350), 인화지 테두리는 폭의 3.5%, 모서리 반경 2px. 카드에만 종이 그림자.</li>
+  <li>카드 위 글은 본문 전체가 아니라 한두 문장(32자 안팎). 흰 글 아래 평균 밝기가 0.45를 넘으면 그라데이션을 한 단계 진하게, 그래도 어두우면 margin으로.</li>
+  <li>AI 생성물 표기는 프레임 아래 캡션 한 줄. 아이콘·배지 없음. 이미지 저장에도 포함됩니다.</li>
+  <li>필터·스티커·테이프·종이 질감 이미지 없음.</li>
+</ul>
+</section>
+
+<!-- ============ 1. 홈 ============ -->
+<section id="s1">
+<h2>1. 홈 (오늘 + 이번 달)</h2>
+<p>하단 탭 없이 화면 하나입니다. 첫 화면 요소는 날짜, 오늘 인화 칸, 이번 달 밀착 인화지, 녹음 버튼, 아이콘 2개뿐입니다. 가장 큰 것은 날짜 제목이고, 주황색은 녹음 버튼과 오늘 칸 테두리에만 씁니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:42</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"><span></span><span class="ic"><span class="icb"><i class="ph ph-images-square"></i></span><span class="icb"><i class="ph ph-gear-six"></i></span></span></div>
+    <div class="disp">12월 3일</div>
+    <div class="cap" style="font-size:13px">수요일</div>
+    <div class="slot"><div class="lbl">아직 오늘 한 장이 없어요</div><div class="cap">말 한마디와 사진 몇 장이면 돼요</div></div>
+    <div class="sectrow"><span class="lbl">12월</span><span class="cap">2장</span></div>
+    <div class="mini-sheet">
+      <span class="x"></span><span class="x"></span><span class="f g-park">1</span><span class="f g-coffee">2</span><span class="today">3</span><span>4</span><span>5</span>
+      <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="rec-area"><div class="recbtn"><i class="ph-fill ph-microphone"></i></div><span class="lbl" style="color:var(--ink-2)">눌러서 말하기</span></div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+</section>
+
+<!-- ============ 2. 말하기 ============ -->
+<section id="s2">
+<h2>2. 말하기 (녹음 중)</h2>
+<p>탭해서 시작하고 탭해서 끝냅니다(누르고 있기 없음). 버튼 둘레 링이 목소리 크기에 따라 커지고, 파형 막대는 쓰지 않습니다. 실시간 자막은 위로 밀려 올라가며 오래된 줄은 흐려집니다. 2.5초 조용하면 자동으로 끊지 않고 힌트만 띄웁니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:43</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"></div>
+    <div class="title">오늘 어땠어요?</div>
+    <div class="transcript" aria-live="polite">
+      <p class="fade">오늘은 저녁 먹고 아들이랑</p>
+      <p>보드게임을 했는데 세 판을 다 졌어. 아들이 이겼다고 방방 뛰는 게 너무 웃겨서</p>
+      <p><b>나도 같이 웃었</b><span class="caret"></span></p>
+    </div>
+    <div class="spacer"></div>
+    <div class="rec-live">
+      <span class="hint">다 말했으면 눌러 주세요</span>
+      <span class="timer">0:14</span>
+      <div class="ring-wrap"><span class="ring r2"></span><span class="ring"></span><div class="recbtn big" aria-label="녹음 끝내기"><span class="stopsq"></span></div></div>
+      <span class="tbtn" style="height:36px">그만두기</span>
+    </div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+<div class="ph-wrap"><span class="ph-label">마이크를 못 쓸 때 (권한 거부 · 앱인토스 미지원)</span>
+<div class="phone t-light">
+  <div class="status"><span>21:43</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"></div>
+    <div class="title">오늘 어땠어요?</div>
+    <div class="ta">아들이랑 보드게임 세 판 다 짐. 이겼다고 방방 뛰는 게 웃겼다<span class="caret"></span></div>
+    <div class="cap" style="margin-top:8px">키보드의 <i class="ph ph-microphone"></i> 버튼으로 말해도 돼요. 대충 써도 다듬어 드려요.</div>
+    <div class="spacer"></div>
+    <div class="btn">다 썼어요</div>
+    <div class="tbtn">그만두기</div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+<p class="note">마이크 대체 화면은 같은 구조(질문 → 내용 → 아래 주 버튼)를 유지해서, 앱인토스에서 녹음이 안 되더라도 디자인을 새로 만들 필요가 없게 했습니다.</p>
+</section>
+
+<!-- ============ 3. 사진 고르기 ============ -->
+<section id="s3">
+<h2>3. 사진 고르기</h2>
+<p>시스템 피커에서 대충 집어 온 사진을 보여 줍니다. PWA에서는 촬영일(EXIF)이 어제인 사진을 흐리게 빼 두고, 다시 누르면 넣을 수 있습니다. 앱인토스는 날짜 정보가 없어 흐림 표시 없이 그대로 보여 줍니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:43</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"><span class="icb" style="margin-left:-10px"><i class="ph ph-caret-left"></i></span></div>
+    <div class="title">고른 사진 6장</div>
+    <div class="cap" style="font-size:13px;margin-top:2px">이 중에서 오늘 이야기에 맞는 한 장을 골라요</div>
+    <div class="tray">
+      <div class="g-lamp"></div><div class="g-kid"></div><div class="g-cake"></div>
+      <div class="g-rain"></div><div class="g-dusk dim"><span class="tag">어제</span></div><div class="g-snow dim"><span class="tag">어제</span></div>
+      <div class="add"><i class="ph ph-plus"></i></div>
+    </div>
+    <div class="info">어제 찍은 사진 2장은 뺐어요. 다시 누르면 넣을 수 있어요.</div>
+    <div class="spacer"></div>
+    <div class="btn">이 중에서 골라 줘</div>
+    <div class="tbtn">사진 없이 만들기</div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+</section>
+
+<!-- ============ 4. 현상 중 ============ -->
+<section id="s4">
+<h2>4. 현상 중 (생성 대기)</h2>
+<p>스피너 대신 빈 인화지가 서서히 현상됩니다. 받아쓰기와 사진 분석을 병렬로 돌리고, 단계 문구는 한 번에 한 줄씩 바뀝니다. 목표는 말을 멈춘 뒤 5초 이내입니다. 끝나면 채도와 밝기가 제자리로 돌아오며 사진이 떠오르고(1.4초), 그다음 글이 나타납니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:44</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"></div>
+    <div class="print developing"><div class="photo"><div class="img g-lamp"></div></div><div class="foot">.</div></div>
+    <div class="steps">
+      <span class="done">받아쓰는 중</span>
+      <span class="now">글 다듬는 중</span>
+      <span class="next">사진 고르는 중</span>
+    </div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+</section>
+
+<!-- ============ 5. 완성 카드 ============ -->
+<section id="s5">
+<h2>5. 오늘의 한 장 (완성)</h2>
+<p>데모의 “와우” 화면입니다. 카드 아래에 사진 넘기기·서체 바꾸기와 길이 조절(더 짧게 / 그대로 / 조금 더)만 두고, 주 버튼은 저장 하나입니다. 카드를 누르면 본문 고치기 시트가 열립니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:44</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"><span class="icb" style="margin-left:-10px"><i class="ph ph-x"></i></span><span class="icb" style="margin-right:-10px"><i class="ph ph-share-network"></i></span></div>
+    <div class="print"><div class="photo g-lamp"><div class="scrim"></div><div class="over">세 판 내리 졌다.<br>그래도 웃었다.</div><span class="stampd">'26 12 03</span></div><div class="foot">말한 내용을 AI가 다듬었어요</div></div>
+    <div class="ctrl"><span><i class="ph ph-caret-left"></i>이전 사진</span><span><i class="ph ph-text-aa"></i>서체</span><span>다음 사진<i class="ph ph-caret-right"></i></span></div>
+    <div class="seg"><span>더 짧게</span><span class="on">그대로</span><span>조금 더</span></div>
+    <div class="spacer"></div>
+    <div class="btn" style="margin-bottom:6px">저장</div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+</section>
+
+<!-- ============ 6. 본문 고치기 ============ -->
+<section id="s6">
+<h2>6. 본문 · 고치기</h2>
+<p>카드를 누르면 바텀시트로 본문이 열립니다. 글을 바로 눌러 고치고, 원래 말한 내용은 한 번 탭 거리에 둡니다. 사람·장소·기분 칩은 월간 회고에 쓰입니다. 서체 선택지는 셋뿐입니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:45</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr" style="padding:0">
+    <div style="padding:54px 20px 0"><div class="print"><div class="photo g-lamp"><div class="scrim"></div></div></div></div>
+    <div class="dimbg"></div>
+    <div class="sheet">
+      <div class="handle"></div>
+      <div class="title" style="font-size:20px">보드게임 완패</div>
+      <p class="body-serif">저녁에 아들이랑 보드게임을 했다. 세 판 내리 졌다. 아들이 이겼다고 방방 뛰는 게 웃겨서 <span class="edit">나도 같이 웃었다.</span></p>
+      <div class="linkrow"><span>글을 눌러 바로 고치기</span><span style="color:var(--ink-2);font-weight:600">원래 말한 내용 <i class="ph ph-caret-right"></i></span></div>
+      <div class="chips"><span class="chip">👦 아들</span><span class="chip">🏠 집</span><span class="chip">🙂 즐거움</span><span class="chip" style="border-style:dashed;color:var(--ink-3)">+ 추가</span></div>
+      <div class="fonts"><span class="on" style="font-family:'Gowun Batang',serif">가</span><span style="font-family:'Nanum Pen Script',cursive;font-size:30px">가</span><span style="font-weight:600">가</span></div>
+    </div>
+  </div>
+  <div class="homebar" style="position:absolute;bottom:0;left:0;right:0;background:var(--paper)"></div>
+</div></div>
+</div>
+</section>
+
+<!-- ============ 7. 월간 ============ -->
+<section id="s7">
+<h2>7. 월말 앨범 · 회고</h2>
+<p>한 달은 밀착 인화지(contact sheet)처럼 보입니다. 칸 사이 2px, 모서리 없음, 쓴 날은 그날 사진, 사진 없이 쓴 날은 인화지 칸에 글 첫 글자입니다. 큰 숫자 하나(이번 달 장 수)가 화면의 초점입니다.</p>
+<div class="pair" data-dup>
+<div class="ph-wrap"><span class="ph-label">라이트</span>
+<div class="phone t-light">
+  <div class="status"><span>21:46</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="scr">
+    <div class="topbar"><span class="icb" style="margin-left:-10px"><i class="ph ph-caret-left"></i></span></div>
+    <div style="display:flex;align-items:baseline;gap:10px"><span class="bignum">22</span><span class="lbl" style="color:var(--ink-2)">11월에 남긴 장</span></div>
+    <div class="sheetgrid">
+      <span class="g-park">1</span><span class="g-coffee">2</span>
+      <span class="g-kid">3</span><span class="e">4</span><span class="g-lamp">5</span><span class="g-rain">6</span><span class="g-cake">7</span><span class="g-park">8</span><span class="e">9</span>
+      <span class="g-dusk">10</span><span class="g-coffee">11</span><span class="g-kid">12</span><span class="e">13</span><span class="g-street">14</span><span class="g-lamp">15</span><span class="g-sea">16</span>
+      <span class="g-snow">17</span><span class="g-kid">18</span><span class="e">19</span><span class="g-coffee">20</span><span class="w">사</span><span class="g-lamp">22</span><span class="g-park">23</span>
+      <span class="g-dusk">24</span><span class="e">25</span><span class="g-rain">26</span><span class="g-kid">27</span><span class="g-street">28</span><span class="g-lamp">29</span><span class="g-cake">30</span>
+    </div>
+    <p class="recap">이번 달엔 아들과 보낸 저녁이 9번이었어요. 가장 많이 한 말은 “커피”예요.</p>
+    <div class="ago"><i class="th g-snow"></i><div><div class="lbl">1년 전 오늘</div><div class="cap">2025. 12. 3. 첫눈이 왔다.</div></div></div>
+    <div class="spacer"></div>
+    <div class="tbtn">앨범 넘겨 보기</div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+</section>
+
+<!-- ============ 앱인토스 ============ -->
+<section id="toss">
+<h2>앱인토스 빌드에서 달라지는 점</h2>
+<p>같은 코드를 앱인토스 미니앱으로 낼 때의 홈입니다. 플랫폼이 그리는 공통 내비게이션 바가 위에 붙으므로 우리 상단 바는 그리지 않고, 앨범·설정 아이콘을 날짜 줄 오른쪽으로 내립니다. 다크모드를 지원하지 않아 라이트로 고정합니다.</p>
+<div class="pair">
+<div class="ph-wrap"><span class="ph-label">앱인토스 (라이트 고정)</span>
+<div class="phone t-light">
+  <div class="status" style="background:#fff"><span>21:42</span><span class="r"><i class="ph-fill ph-cell-signal-full"></i><i class="ph-fill ph-battery-high"></i></span></div>
+  <div class="tossnav"><i class="ph ph-caret-left" style="font-size:20px"></i><span>말한장</span><span class="pill"><i class="ph ph-dots-three"></i><i class="ph ph-x"></i></span><span class="tag2">플랫폼 공통 내비게이션 바 (모양은 예시)</span></div>
+  <div class="scr">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:22px">
+      <div><div class="disp">12월 3일</div><div class="cap" style="font-size:13px">수요일</div></div>
+      <span class="ic" style="display:flex;margin-right:-10px"><span class="icb"><i class="ph ph-images-square"></i></span><span class="icb"><i class="ph ph-gear-six"></i></span></span>
+    </div>
+    <div class="slot" style="height:190px"><div class="lbl">아직 오늘 한 장이 없어요</div><div class="cap">말 한마디와 사진 몇 장이면 돼요</div></div>
+    <div class="sectrow"><span class="lbl">12월</span><span class="cap">2장</span></div>
+    <div class="mini-sheet">
+      <span class="x"></span><span class="x"></span><span class="f g-park">1</span><span class="f g-coffee">2</span><span class="today">3</span><span>4</span><span>5</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="rec-area"><div class="recbtn"><i class="ph-fill ph-microphone"></i></div><span class="lbl" style="color:var(--ink-2)">눌러서 말하기</span></div>
+  </div>
+  <div class="homebar"></div>
+</div></div>
+</div>
+<div class="tbl"><table>
+<tr><th>항목</th><th>앱인토스 쪽</th><th>대응</th></tr>
+<tr><td>다크모드</td><td>미니앱은 현재 다크모드 미지원, 라이트 기준으로 만들라고 안내(개발자센터 FAQ)</td><td>앱인토스 빌드는 <code>data-theme="light"</code> 고정. 다크는 PWA에서만</td></tr>
+<tr><td>상단 바</td><td>공통 NavigationBar가 붙음</td><td>자체 상단 바 생략, 아이콘을 본문 첫 줄로. 세부 규격은 출시 전 문서 재확인</td></tr>
+<tr><td>TDS</td><td>미니앱에서 정식 사용 가능. 비게임 앱 필수 여부는 확인 못 함</td><td>카드·녹음·월간은 자체 디자인. 설정·동의·권한 화면만 TDS 사용 검토. PWA에 TDS 모양을 옮기지 않음</td></tr>
+<tr><td>AI 표기</td><td>첫 사용 동의 + 결과물 표기</td><td>카드 하단 캡션 한 줄 + 첫 사용 동의 시트. 배지·아이콘 없음</td></tr>
+<tr><td>마이크</td><td>권한이 “지원 예정”으로 적혀 있음(확실하지 않음)</td><td>2번의 대체 화면을 처음부터 구현</td></tr>
+<tr><td>사진 날짜</td><td><code>fetchAlbumPhotos</code>는 id·dataUri만 반환</td><td>“어제” 흐림 표시 없이 고른 사진만 보여 줌</td></tr>
+</table></div>
+</section>
+
+<section>
+<h2>출처</h2>
+<ul class="clean note">
+  <li>앱인토스 개발자센터 FAQ(다크모드 미지원): <a href="https://developers-apps-in-toss.toss.im/guide/en/faq">developers-apps-in-toss.toss.im/guide/en/faq</a> · NavigationBar 레퍼런스: <a href="https://developers-apps-in-toss.toss.im/bedrock/reference/framework/UI/NavigationBar.html">NavigationBar</a> (2026-12-03 검색)</li>
+  <li>서체: <a href="https://github.com/orioncactus/pretendard">Pretendard</a>, <a href="https://fonts.google.com/specimen/Gowun+Batang">Gowun Batang</a>, <a href="https://fonts.google.com/specimen/Nanum+Pen+Script">Nanum Pen Script</a> — 모두 SIL OFL 1.1</li>
+  <li>아이콘: <a href="https://github.com/phosphor-icons/homepage">Phosphor Icons</a> (MIT)</li>
+  <li>기획·에셋 근거: <a href="diary-app-round2.html">2라운드 음성 사진 일기</a>, <a href="design-assets-analysis.html">디자인 리소스 분석</a>, <a href="app-ideas-round1.html">1라운드 아이디어</a></li>
+</ul>
+<p class="note">정책과 라이선스는 바뀔 수 있으니 출시 전에 원문을 다시 확인하세요. 법률 자문이 아닙니다.</p>
+</section>
+</div>
+<script>
+document.querySelectorAll('[data-dup]').forEach(function (pair) {
+  var first = pair.querySelector('.ph-wrap');
+  var copy = first.cloneNode(true);
+  copy.querySelector('.ph-label').textContent = '다크 (PWA)';
+  copy.querySelector('.phone').classList.replace('t-light', 't-dark');
+  first.after(copy);
+});
+</script>
+</body>
+</html>

@@ -17,6 +17,8 @@ Orca에서 워크트리를 나눠 여러 AI 에이전트가 따로 분석하고,
 | [`docs/store-launch-analysis.html`](docs/store-launch-analysis.html) | 스토어 출시 경로 분석 (PWA → 원스토어 → 앱인토스) | Claude |
 | [`docs/design-assets-analysis.html`](docs/design-assets-analysis.html) | 무료 디자인 리소스 라이선스와 AI 티 없애기 | Claude |
 | [`docs/diary-app-round2.html`](docs/diary-app-round2.html) | 2라운드: 음성 사진 일기 앱 심층 기획 (PWA + 앱인토스) | Claude |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | 음성 사진 일기 앱 DESIGN.md: 인화 사진 은유, 토큰·컴포넌트·금지 규칙, 앱인토스 충돌 정리 | Claude |
+| [`docs/diary-design-mockups.html`](docs/diary-design-mockups.html) | 일기 앱 핵심 화면 시안 7개 (라이트/다크, 앱인토스 빌드) | Claude |
 
 Markdown 파일은 각 에이전트가 쓴 원본이라 그대로 두었습니다.
 
