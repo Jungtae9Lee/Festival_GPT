@@ -44,11 +44,18 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'OPENAI_');
   for (const [k, v] of Object.entries(env)) process.env[k] ??= v;
 
+  // npm run dev:https 는 --mode https 로 켠다 (윈도우 cmd/PowerShell 에서도 되도록 환경변수 대신 모드를 쓴다).
+  const https = mode === 'https' || Boolean(process.env.HTTPS_DEV);
+  // npm run build:pages: GitHub Pages(https://<계정>.github.io/<저장소>/)용 정적 빌드. 서버 함수가 없어 항상 목업 모드.
+  const pages = mode === 'pages';
+  const base = pages ? (process.env.PAGES_BASE ?? '/Festival_GPT/') : '/';
+
   return {
+    base,
     plugins: [
       react(),
       // 휴대폰에서 같은 와이파이로 열 때 마이크·서비스워커는 HTTPS에서만 동작한다 → npm run dev:https
-      ...(process.env.HTTPS_DEV ? [basicSsl()] : []),
+      ...(https ? [basicSsl()] : []),
       apiDevServer(),
       VitePWA({
         registerType: 'autoUpdate',
@@ -58,7 +65,8 @@ export default defineConfig(({ mode }) => {
           short_name: '말한장',
           description: '말 한마디와 사진 몇 장으로 오늘의 한 장을 남겨요.',
           lang: 'ko',
-          start_url: '/',
+          start_url: base,
+          scope: base,
           display: 'standalone',
           orientation: 'portrait',
           background_color: '#F6F3EC',

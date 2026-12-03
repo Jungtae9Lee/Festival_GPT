@@ -13,6 +13,8 @@ export function setForceMock(v: boolean) {
 }
 
 export function serverHasKey(): Promise<boolean> {
+  // GitHub Pages 정적 빌드(--mode pages)에는 서버 함수가 없다 → 요청하지 않고 바로 목업.
+  if (import.meta.env.MODE === 'pages') return Promise.resolve(false);
   healthy ??= fetch('/api/health', { signal: AbortSignal.timeout(2500) })
     .then((r) => (r.ok ? r.json() : { ai: false }))
     .then((j: { ai?: boolean }) => Boolean(j.ai))

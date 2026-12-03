@@ -1,0 +1,11 @@
+# 윈도우에서 clone 해도 줄바꿈을 LF로 고정한다 (core.autocrlf 설정과 무관하게 같은 결과).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

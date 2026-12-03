@@ -32,6 +32,8 @@ npm run dev         # 노트북 브라우저
 npm run dev:https   # 휴대폰(같은 와이파이)에서 마이크까지 쓰기
 ```
 
+윈도우 PC에서 실행하는 단계별 안내와 설치 없이 링크(GitHub Pages)로 보는 방법은 [`app/README.md`의 "윈도우에서 실행하기"](app/README.md#윈도우에서-실행하기)에 있습니다.
+
 API 키 없이도 목업 모드로 전체 흐름을 시연할 수 있고, `app/.env.local`에 `OPENAI_API_KEY`를 넣으면 OpenAI(받아쓰기·일기·사진 고르기)를 씁니다. 화면 스크린샷: [`docs/screenshots/`](docs/screenshots/).
 
 ## 최종 추천
