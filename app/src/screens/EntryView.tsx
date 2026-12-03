@@ -134,10 +134,13 @@ export function EntryScreen({ id, fresh, onClose, onChanged, onDeleted, onSaved,
       </div>
 
       <PrintCard entry={entry} photo={bg} developing={developing} onClick={() => setEditing(true)} label="일기 카드, 눌러서 본문 보기와 고치기" />
-      {entry.pickReason && <p className="reason">{entry.pickReason}</p>}
+      {/* 사진을 직접 바꾸면 이유 문구는 지우되, 아래 버튼이 움직이지 않게 자리는 남긴다 */}
+      <p className="reason" aria-hidden={!entry.pickReason}>
+        {entry.pickReason ?? '\u00a0'}
+      </p>
 
       <div className="ctrl">
-        <button className="tbtn" onClick={() => shiftPhoto(-1)} disabled={photos.length < 2} style={{ opacity: photos.length < 2 ? 0.4 : 1 }}>
+        <button className="tbtn" onClick={() => shiftPhoto(-1)} disabled={photos.length < 2} style={{ visibility: photos.length < 2 ? 'hidden' : 'visible' }}>
           <CaretLeft size={18} />
           이전 사진
         </button>
@@ -145,7 +148,7 @@ export function EntryScreen({ id, fresh, onClose, onChanged, onDeleted, onSaved,
           <TextAa size={18} />
           서체
         </button>
-        <button className="tbtn" onClick={() => shiftPhoto(1)} disabled={photos.length < 2} style={{ opacity: photos.length < 2 ? 0.4 : 1 }}>
+        <button className="tbtn" onClick={() => shiftPhoto(1)} disabled={photos.length < 2} style={{ visibility: photos.length < 2 ? 'hidden' : 'visible' }}>
           다음 사진
           <CaretRight size={18} />
         </button>

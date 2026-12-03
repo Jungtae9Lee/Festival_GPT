@@ -408,7 +408,7 @@ button {
 .slot {
   border: 1.5px dashed var(--rule);
   border-radius: 2px;
-  aspect-ratio: 4 / 3;
+  height: 200px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -508,6 +508,7 @@ button {
   flex: none;
   position: sticky;
   bottom: 0;
+  z-index: 5;
   background: var(--paper);
   padding-bottom: 4px;
 }
@@ -1050,6 +1051,10 @@ button {
 }
 .switch[aria-checked='true']::after {
   transform: translateX(20px);
+  background: var(--paper);
+}
+.switch:disabled {
+  opacity: 0.5;
 }
 .license {
   font-size: 12px;

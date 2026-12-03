@@ -71,6 +71,12 @@ export function pickOverlay(sentences: string[]): string {
   // 가장 구체적인 장면 ≈ 숫자나 사람 호칭이 들어간 문장, 없으면 마지막에서 두 번째(마무리 다짐보다 장면일 확률이 높다)
   const concrete = pool.find((s) => /\d|[한두세네]\s?(판|번|개|잔)|아들|딸|엄마|아빠|친구|남편|아내|동생/.test(s));
   let pick = concrete ?? pool[Math.max(0, pool.length - 2)] ?? '';
+  // 긴 문장은 "~했는데 / ~해서 / ~고" 뒤의 마지막 절만 남긴다: "보드게임을 했는데 세 판을 다 졌다." → "세 판을 다 졌다."
+  if (pick.length > 22) {
+    const parts = pick.split(/(?<=는데|어서|아서|해서|워서|겨서|고)\s+/);
+    const tail = parts[parts.length - 1];
+    if (parts.length > 1 && tail.length >= 6) pick = tail;
+  }
   if (pick.length > 40) {
     const words = pick.split(' ');
     let acc = '';

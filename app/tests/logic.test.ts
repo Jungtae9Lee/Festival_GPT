@@ -139,3 +139,11 @@ describe('날짜', () => {
     expect(c.filter(Boolean)).toHaveLength(31);
   });
 });
+
+describe('목업 카드 글', () => {
+  it('긴 문장은 마지막 절만 남겨 두 줄 안에 들어간다', () => {
+    const d = mockDiary('오늘 저녁 먹고 아들이랑 보드게임을 했는데 세 판을 다 졌어.');
+    expect(d.overlay).toBe('세 판을 다 졌다.');
+    expect(estimateLines(d.overlay)).toBeLessThanOrEqual(2);
+  });
+});

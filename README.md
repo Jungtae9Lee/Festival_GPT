@@ -22,6 +22,18 @@ Orca에서 워크트리를 나눠 여러 AI 에이전트가 따로 분석하고,
 
 Markdown 파일은 각 에이전트가 쓴 원본이라 그대로 두었습니다.
 
+## 앱 실행 (음성 사진 일기 「말한장」 PWA)
+
+[`app/`](app/)에 실제 앱(Vite + React + TypeScript PWA)이 있습니다. 자세한 내용은 [`app/README.md`](app/README.md).
+
+```sh
+cd app && npm install
+npm run dev         # 노트북 브라우저
+npm run dev:https   # 휴대폰(같은 와이파이)에서 마이크까지 쓰기
+```
+
+API 키 없이도 목업 모드로 전체 흐름을 시연할 수 있고, `app/.env.local`에 `OPENAI_API_KEY`를 넣으면 OpenAI(받아쓰기·일기·사진 고르기)를 씁니다. 화면 스크린샷: [`docs/screenshots/`](docs/screenshots/).
+
 ## 최종 추천
 
 1. **생활 안내문을 할 일로** (Codex): 학교·아파트 공지를 붙여 넣으면 나에게 해당하는 마감과 준비물이 근거 문장과 함께 할 일 카드로 나옵니다.

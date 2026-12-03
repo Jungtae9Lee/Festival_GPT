@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import type { IncomingMessage } from 'node:http';
 import { routes } from './server/handlers.ts';
 
@@ -19,7 +20,7 @@ function apiDevServer(): Plugin {
           for await (const c of req) chunks.push(c as Buffer);
           const body = chunks.length ? Buffer.concat(chunks) : undefined;
           const headers = new Headers();
-          for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+          for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string' && !k.startsWith(':')) headers.set(k, v); // HTTP/2 가짜 헤더(:method 등)는 뺀다
           const request = new Request(`http://localhost${req.url}`, {
             method: req.method,
             headers,
@@ -46,6 +47,8 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
+      // 휴대폰에서 같은 와이파이로 열 때 마이크·서비스워커는 HTTPS에서만 동작한다 → npm run dev:https
+      ...(process.env.HTTPS_DEV ? [basicSsl()] : []),
       apiDevServer(),
       VitePWA({
         registerType: 'autoUpdate',

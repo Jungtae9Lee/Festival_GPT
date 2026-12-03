@@ -5,7 +5,8 @@ import { uid } from './db';
 
 async function readTakenAt(file: File): Promise<string | undefined> {
   try {
-    const tags = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate']);
+    // ArrayBuffer로 넘기면 다른 realm(iframe 등)에서 온 File도 문제없이 읽는다
+    const tags = await exifr.parse(await file.slice(0, 256 * 1024).arrayBuffer(), ['DateTimeOriginal', 'CreateDate']);
     const d: unknown = tags?.DateTimeOriginal ?? tags?.CreateDate;
     if (d instanceof Date && !Number.isNaN(d.getTime())) return d.toISOString();
   } catch {
