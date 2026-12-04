@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,14 +43,28 @@ fun segmentColor(index: Int, count: Int): Color {
 }
 
 /**
+ * 원판 애니메이션 값 묶음. 람다들은 그리기 단계에서만 읽어 매 프레임 재구성을 피한다.
+ * [winnerIndex]가 0 이상이면 당첨 조각을 [winnerGlow](0~1) 정도로 강조하고 나머지는 어둡게 한다.
+ */
+class WheelVisuals(
+    val rotation: () -> Float = { 0f },
+    val pointerKick: () -> Float = { 0f },
+    val scale: () -> Float = { 1f },
+    val winnerIndex: Int = -1,
+    val winnerGlow: () -> Float = { 0f },
+    val spinning: Boolean = false,
+)
+
+/**
  * 룰렛 원판. [rotation]은 시계 방향 회전 각도(도)를 돌려주는 람다(그리기 단계에서만 읽어 매 프레임 재구성을 피함)이며 바늘은 12시 방향에 고정.
  */
 @Composable
 fun RouletteWheel(
     items: List<String>,
-    rotation: () -> Float,
+    visuals: WheelVisuals,
     modifier: Modifier = Modifier,
 ) {
+    val rotation = visuals.rotation
     val measurer = rememberTextMeasurer()
     val outline = MaterialTheme.colorScheme.onSurface
     val emptyColor = MaterialTheme.colorScheme.surfaceVariant
@@ -61,6 +76,11 @@ fun RouletteWheel(
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .graphicsLayer {
+                val s = visuals.scale()
+                scaleX = s
+                scaleY = s
+            }
             .semantics { contentDescription = "룰렛 원판, 메뉴 ${items.size}개" },
         contentAlignment = Alignment.Center,
     ) {
@@ -87,11 +107,21 @@ fun RouletteWheel(
             }
 
             val sweep = 360f / items.size
+            val r = rotation()
+            val underPointer = (((-r % 360f) + 360f) % 360f / sweep).toInt().coerceIn(0, items.size - 1)
+            val glow = if (visuals.winnerIndex >= 0) visuals.winnerGlow() else 0f
             items.forEachIndexed { i, name ->
                 val color = segmentColor(i, items.size)
                 // 캔버스 각도 0°=3시. 첫 조각이 12시에서 시작하도록 -90°.
                 val start = -90f + i * sweep
                 drawArc(color, start, sweep, useCenter = true, topLeft = topLeft, size = arcSize)
+                if (visuals.spinning && i == underPointer) {
+                    // 회전 중 바늘 아래 칸을 살짝 밝혀 칸이 지나가는 느낌을 준다.
+                    drawArc(Color.White.copy(alpha = 0.28f), start, sweep, useCenter = true, topLeft = topLeft, size = arcSize)
+                } else if (glow > 0f && i != visuals.winnerIndex) {
+                    // 결과 순간 당첨 칸 외에는 어둡게.
+                    drawArc(Color.Black.copy(alpha = 0.42f * glow), start, sweep, useCenter = true, topLeft = topLeft, size = arcSize)
+                }
                 if (items.size > 1) {
                     drawArc(
                         Color.White.copy(alpha = 0.7f), start, sweep, useCenter = true,
@@ -121,13 +151,27 @@ fun RouletteWheel(
                     drawText(layout, topLeft = Offset(x, y))
                 }
             }
+            if (glow > 0f && visuals.winnerIndex in items.indices) {
+                val start = -90f + visuals.winnerIndex * sweep
+                drawArc(
+                    Color.White.copy(alpha = glow), start, sweep, useCenter = true,
+                    topLeft = topLeft, size = arcSize, style = Stroke(width = radius * 0.04f),
+                )
+            }
             drawCircle(outline.copy(alpha = 0.85f), radius, style = Stroke(width = radius * 0.035f))
             drawCircle(hubColor, radius * 0.13f)
             drawCircle(outline.copy(alpha = 0.85f), radius * 0.13f, style = Stroke(width = radius * 0.025f))
         }
 
-        // 고정 바늘(12시 방향, 아래를 가리키는 삼각형)
-        Canvas(Modifier.fillMaxSize()) {
+        // 고정 바늘(12시 방향, 아래를 가리키는 삼각형). 칸을 지날 때 위쪽 꼭짓점을 축으로 튕긴다.
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    rotationZ = visuals.pointerKick()
+                    transformOrigin = TransformOrigin(0.5f, 0.01f)
+                },
+        ) {
             val inset = size.minDimension * 0.06f
             val w = size.minDimension * 0.06f
             val top = inset * 0.15f
