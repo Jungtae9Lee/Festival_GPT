@@ -21,7 +21,8 @@ sealed interface Phase {
     data object Waiting : Phase                       // 빨간 화면
     data object Go : Phase                            // 초록 화면
     data object TooEarly : Phase                      // 초록 전에 탭
-    data class RoundResult(val ms: Long) : Phase      // 한 회 결과
+    data class RoundResult(val ms: Long, val newBestSingle: Boolean) : Phase  // 한 회 결과
+    data class Calculating(val average: Long, val newBest: Boolean) : Phase   // 평균 공개 전 기대감 연출
     data class Finished(val average: Long, val newBest: Boolean) : Phase
 }
 
@@ -44,19 +45,50 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
     var bestSingle by mutableStateOf(prefs.getLong(KEY_BEST_SINGLE, 0L).takeIf { it > 0 })
         private set
 
+    /**
+     * 현재 단계의 연출(카운트업·흔들림·공개)이 끝났는지.
+     * 끝나기 전에는 탭/버튼을 받지 않는다. ViewModel에 있으므로 화면 회전에도 유지된다.
+     */
+    var revealDone by mutableStateOf(true)
+        private set
+
+    /** 현재 단계가 시작된 시각(uptimeMillis). 회전 후에도 진행률을 이어서 계산하는 데 쓴다. */
+    var phaseStartUptime = 0L
+        private set
+
     private var goTime = 0L
     private var waitJob: Job? = null
+    private var revealJob: Job? = null
+
+    private fun enter(next: Phase, lockMs: Int) {
+        phaseStartUptime = SystemClock.uptimeMillis()
+        phase = next
+        revealJob?.cancel()
+        if (lockMs <= 0) {
+            revealDone = true
+        } else {
+            revealDone = false
+            revealJob = viewModelScope.launch {
+                delay(lockMs.toLong())
+                revealDone = true
+            }
+        }
+    }
 
     fun startSet() {
+        // 연출 중 버튼 연타로 중복 시작되지 않게
+        val canStart = phase == Phase.Home || (phase is Phase.Finished && revealDone)
+        if (!canStart) return
         results = emptyList()
         startRound()
     }
 
     private fun startRound() {
-        phase = Phase.Waiting
+        enter(Phase.Waiting, 0)
         waitJob?.cancel()
         waitJob = viewModelScope.launch {
             delay(Random.nextLong(1500L, 5001L))
+            // 측정 구간: 연출 없이 즉시 초록으로 전환
             goTime = SystemClock.uptimeMillis()
             phase = Phase.Go
         }
@@ -72,22 +104,24 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
         when (phase) {
             Phase.Waiting -> {
                 waitJob?.cancel()
-                phase = Phase.TooEarly
+                enter(Phase.TooEarly, AnimConfig.TOO_EARLY_LOCK_MS)
             }
             Phase.Go -> {
+                // 시간 계산을 가장 먼저 — 이후 연출은 측정값에 영향 없음
                 val ms = (eventUptime - goTime).coerceAtLeast(1L)
                 results = results + ms
-                if (bestSingle == null || ms < bestSingle!!) {
+                val newBestSingle = bestSingle == null || ms < bestSingle!!
+                if (newBestSingle) {
                     bestSingle = ms
                     prefs.edit().putLong(KEY_BEST_SINGLE, ms).apply()
                 }
-                phase = Phase.RoundResult(ms)
+                enter(Phase.RoundResult(ms, newBestSingle), AnimConfig.ROUND_LOCK_MS)
             }
-            Phase.TooEarly -> startRound()
-            is Phase.RoundResult -> {
+            Phase.TooEarly -> if (revealDone) startRound()
+            is Phase.RoundResult -> if (revealDone) {
                 if (results.size >= TOTAL_ROUNDS) finishSet() else startRound()
             }
-            Phase.Home, is Phase.Finished -> Unit
+            Phase.Home, is Phase.Calculating, is Phase.Finished -> Unit
         }
     }
 
@@ -98,11 +132,18 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             bestAverage = avg
             prefs.edit().putLong(KEY_BEST_AVG, avg).apply()
         }
-        phase = Phase.Finished(avg, newBest)
+        enter(Phase.Calculating(avg, newBest), AnimConfig.CALC_MS)
+        waitJob?.cancel()
+        waitJob = viewModelScope.launch {
+            delay(AnimConfig.CALC_MS.toLong())
+            enter(Phase.Finished(avg, newBest), AnimConfig.FINISH_REVEAL_MS)
+        }
     }
 
     fun goHome() {
         waitJob?.cancel()
+        revealJob?.cancel()
+        revealDone = true
         results = emptyList()
         phase = Phase.Home
     }
