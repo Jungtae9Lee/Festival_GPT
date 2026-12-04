@@ -30,6 +30,27 @@ class Ladder(val columns: Int, val rows: Int, val rungs: List<List<Boolean>>) {
 
     fun destination(start: Int): Int = path(start).last().col.toInt()
 
+    /** 경로에서 가로줄을 건너는 횟수 */
+    fun turns(start: Int): Int = (path(start).size - 2) / 2
+
+    /** 그려지는 연출 순서(위→아래, 왼쪽→오른쪽)대로 나열한 가로줄 (row, col) */
+    val rungOrder: List<Pair<Int, Int>> by lazy {
+        buildList {
+            for (r in 0 until rows) for (c in 0 until columns - 1) if (rungs[r][c]) add(r to c)
+        }
+    }
+
+    /** 사다리 그려지는 연출 전체 길이(ms, SPEED 반영) */
+    val buildDurationMs: Long by lazy {
+        AnimConfig.ms(AnimConfig.BUILD_DELAY_MS + AnimConfig.BUILD_VERTICAL_MS) +
+            rungStaggerMs * rungOrder.size + AnimConfig.ms(AnimConfig.BUILD_RUNG_GROW_MS)
+    }
+
+    val rungStaggerMs: Long by lazy {
+        val n = rungOrder.size.coerceAtLeast(1)
+        minOf(AnimConfig.ms(AnimConfig.BUILD_RUNG_STAGGER_MS), AnimConfig.ms(AnimConfig.BUILD_RUNGS_MAX_MS) / n)
+    }
+
     companion object {
         fun random(columns: Int, random: Random = Random.Default): Ladder {
             val rows = 9 + columns // 사람이 많을수록 조금 더 촘촘하게
