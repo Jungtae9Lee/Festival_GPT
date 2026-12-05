@@ -211,7 +211,7 @@ object Reminder {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_parking)
             .setContentTitle("주차한 지 ${hours}시간 지났어요")
-            .setContentText("$label · 주차비를 확인해 보세요")
+            .setContentText("$label · 차 위치를 잊지 마세요")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

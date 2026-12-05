@@ -35,13 +35,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -60,6 +65,7 @@ fun EntryScreen(vm: ParkingViewModel, st: ParkingState) {
 
     var pendingCamera by rememberSaveable { mutableStateOf<String?>(null) }
     var explainLocation by rememberSaveable { mutableStateOf(false) }
+    var editLot by rememberSaveable { mutableStateOf(false) }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         pendingCamera?.let { vm.photoCaptured(File(it), ok) }
@@ -80,8 +86,17 @@ fun EntryScreen(vm: ParkingViewModel, st: ParkingState) {
             Text(if (d.editingParkedAt != null) "주차 위치 수정" else "여기 주차", style = Type.heading, color = p.ink, modifier = Modifier.weight(1f))
             Text(ParkingLogic.hhmm(d.editingParkedAt ?: rememberNow()), style = Type.label, color = p.ink3)
         }
+        // 사진에서 층·구역을 채우면 미리보기가 톡 튀어 오른다(프레임 시간 기반).
+        var pop by remember { mutableFloatStateOf(1f) }
+        val filled = d.scan.phase == ScanPhase.Done
+        LaunchedEffect(filled, d.scan.result) {
+            if (!filled) return@LaunchedEffect
+            runFrames(700) { t -> pop = 1f + 0.22f * Ease.dampedWave(t, cycles = 1.2f, decay = 3f) }
+            pop = 1f
+        }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 560.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).widthIn(max = 560.dp)
+                .graphicsLayer { scaleX = pop; scaleY = pop; transformOrigin = TransformOrigin(0f, 0.5f) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (d.floor.isBlank()) {
@@ -100,33 +115,66 @@ fun EntryScreen(vm: ParkingViewModel, st: ParkingState) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp),
         ) {
-            // 층
-            SectionLabel("층")
-            val frequent = ParkingLogic.frequentFloors(st.history)
-            if (frequent.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("자주", style = Type.caption, color = p.ink3, modifier = Modifier.width(36.dp))
-                    frequent.forEach { f -> KeyBox(f, d.floor == f, { vm.setFloor(f) }, Modifier.width(76.dp), height = 48.dp) }
-                }
+            // 사진 → 표지 글자 읽기
+            SectionLabel("사진으로 자동 입력 (선택)")
+            val takePhoto: () -> Unit = {
+                val f = PhotoStore.newFile(ctx); pendingCamera = f.absolutePath
+                runCatching { camera.launch(PhotoStore.uriFor(ctx, f)) }.onFailure { pendingCamera = null; Toast.makeText(ctx, "카메라 앱을 열 수 없어요", Toast.LENGTH_SHORT).show() }
+            }
+            val photo = d.photoPath
+            if (photo != null) {
+                ScanCard(photo, d, vm)
                 Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("다시 찍기", takePhoto, Modifier.weight(1f), kind = ButtonKind.Outline, height = 48.dp, leading = Glyph.Camera)
+                    BigButton("사진 빼기", vm::removePhoto, Modifier.weight(1f), kind = ButtonKind.Danger, height = 48.dp, leading = Glyph.Trash)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("표지 찍기", takePhoto, Modifier.weight(1.3f), kind = ButtonKind.Ink, height = 56.dp, leading = Glyph.Camera)
+                    BigButton("앨범에서", {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, Modifier.weight(1f), kind = ButtonKind.Outline, height = 56.dp, leading = Glyph.Image)
+                }
+                Text("기둥·벽의 층·구역 표지(예: B2, C-17)를 찍으면 글자를 읽어 아래 층·구역을 채워요. 사진과 글자 읽기는 이 기기 안에서만 처리돼요.", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 6.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ParkingLogic.FLOORS_BASEMENT.forEach { f -> KeyCell(f, d.floor == f, { vm.setFloor(f) }) }
+
+            // 층: 자주 쓰는 주차장이 있으면 그 층만 크게, 나머지는 "다른 층"에
+            val lot = st.settings.lot
+            var showAll by rememberSaveable { mutableStateOf(false) }
+            val outsideLot = d.floor.isNotBlank() && d.floor !in lot.floors
+            if (lot.isSet) {
+                SectionLabel("층 · ${lot.label}")
+                lot.floors.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { f -> KeyCell(f, d.floor == f, { vm.setFloor(f) }, height = 64.dp) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (showAll) "다른 층 접기" else if (outsideLot) "다른 층: ${d.floor}" else "다른 층 고르기",
+                        style = Type.label, color = p.ink,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { showAll = !showAll }.padding(vertical = 12.dp, horizontal = 4.dp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "층 목록 바꾸기", style = Type.label, color = p.ink2,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { editLot = true }.padding(vertical = 12.dp, horizontal = 4.dp),
+                    )
+                }
+            } else {
+                SectionLabel("층")
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ParkingLogic.FLOORS_GROUND.forEach { f -> KeyCell(f, d.floor == f, { vm.setFloor(f) }) }
+            if (!lot.isSet || showAll) AllFloors(d, st, vm, showFrequent = !lot.isSet)
+            if (!lot.isSet) {
+                Text(
+                    "회사처럼 매일 가는 주차장이 있으면 그 층만 먼저 보이게 할 수 있어요 ›",
+                    style = Type.label, color = p.ink,
+                    modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { editLot = true }.padding(vertical = 10.dp, horizontal = 4.dp),
+                )
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val custom = d.floor.isNotBlank() && d.floor != ParkingLogic.OUTDOOR &&
-                    d.floor !in ParkingLogic.FLOORS_BASEMENT && d.floor !in ParkingLogic.FLOORS_GROUND
-                KeyBox("", false, { vm.stepFloor(up = false) }, Modifier.weight(1f)) { GlyphIcon(Glyph.Down, p.ink) }
-                KeyBox(if (custom) d.floor else "그 외", custom, {}, Modifier.weight(1f), style = if (custom) Type.title else Type.label)
-                KeyBox("", false, { vm.stepFloor(up = true) }, Modifier.weight(1f)) { GlyphIcon(Glyph.Up, p.ink) }
-                KeyCell(ParkingLogic.OUTDOOR, d.floor == ParkingLogic.OUTDOOR, { vm.setFloor(ParkingLogic.OUTDOOR) }, style = Type.heading)
-            }
-            Text("화살표로 B5 이하, 5F 이상도 고를 수 있어요", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 6.dp))
 
             // 구역
             SectionLabel("구역")
@@ -145,34 +193,6 @@ fun EntryScreen(vm: ParkingViewModel, st: ParkingState) {
                 KeyCell("전체 지움", false, vm::clearZone, style = Type.label)
                 KeyCell("0", false, { vm.digit('0') })
                 KeyBox("", false, vm::backspace, Modifier.weight(1f)) { Text("⌫", style = Type.title, color = p.ink) }
-            }
-
-            // 사진
-            SectionLabel("사진 (선택)")
-            val photo = d.photoPath
-            if (photo != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PhotoImage(photo, Modifier.size(120.dp, 90.dp).clip(RoundedCornerShape(12.dp)))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BigButton("다시 찍기", {
-                            val f = PhotoStore.newFile(ctx); pendingCamera = f.absolutePath
-                            runCatching { camera.launch(PhotoStore.uriFor(ctx, f)) }.onFailure { pendingCamera = null; Toast.makeText(ctx, "카메라 앱을 열 수 없어요", Toast.LENGTH_SHORT).show() }
-                        }, Modifier.fillMaxWidth(), kind = ButtonKind.Outline, height = 48.dp, leading = Glyph.Camera)
-                        BigButton("사진 빼기", vm::removePhoto, Modifier.fillMaxWidth(), kind = ButtonKind.Danger, height = 48.dp, leading = Glyph.Trash)
-                    }
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton("사진 찍기", {
-                        val f = PhotoStore.newFile(ctx); pendingCamera = f.absolutePath
-                        runCatching { camera.launch(PhotoStore.uriFor(ctx, f)) }.onFailure { pendingCamera = null; Toast.makeText(ctx, "카메라 앱을 열 수 없어요", Toast.LENGTH_SHORT).show() }
-                    }, Modifier.weight(1f), kind = ButtonKind.Outline, height = 56.dp, leading = Glyph.Camera)
-                    BigButton("앨범에서", {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }, Modifier.weight(1f), kind = ButtonKind.Outline, height = 56.dp, leading = Glyph.Image)
-                }
-                Text("기둥 번호나 표지판을 찍어 두면 돌아올 때 찾기 쉬워요. 사진은 앱 안에만 저장돼요.", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 6.dp))
             }
 
             // 메모
@@ -243,6 +263,9 @@ fun EntryScreen(vm: ParkingViewModel, st: ParkingState) {
         )
     }
 
+    if (editLot) {
+        LotDialog(st.settings.lot, onSave = { vm.setLot(it); editLot = false }, onDismiss = { editLot = false })
+    }
     if (explainLocation) {
         ConfirmDialog(
             title = "위치 권한이 필요해요",
@@ -250,5 +273,38 @@ fun EntryScreen(vm: ParkingViewModel, st: ParkingState) {
             confirm = "계속", onConfirm = { locPermission.launch(LocationHelper.PERMISSIONS) },
             onDismiss = { explainLocation = false }, dismiss = "나중에",
         )
+    }
+}
+
+/** 전체 층 고르기: (자주) + B4~B1 / 1F~4F + 위·아래 + 야외. */
+@Composable
+private fun AllFloors(d: Draft, st: ParkingState, vm: ParkingViewModel, showFrequent: Boolean) {
+    val p = Pal
+    Column {
+        val frequent = ParkingLogic.frequentFloors(st.history)
+        if (showFrequent && frequent.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("자주", style = Type.caption, color = p.ink3, modifier = Modifier.width(36.dp))
+                frequent.forEach { f -> KeyBox(f, d.floor == f, { vm.setFloor(f) }, Modifier.width(76.dp), height = 48.dp) }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ParkingLogic.FLOORS_BASEMENT.forEach { f -> KeyCell(f, d.floor == f, { vm.setFloor(f) }) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ParkingLogic.FLOORS_GROUND.forEach { f -> KeyCell(f, d.floor == f, { vm.setFloor(f) }) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val custom = d.floor.isNotBlank() && d.floor != ParkingLogic.OUTDOOR &&
+                d.floor !in ParkingLogic.FLOORS_BASEMENT && d.floor !in ParkingLogic.FLOORS_GROUND
+            KeyBox("", false, { vm.stepFloor(up = false) }, Modifier.weight(1f)) { GlyphIcon(Glyph.Down, p.ink) }
+            KeyBox(if (custom) d.floor else "그 외", custom, {}, Modifier.weight(1f), style = if (custom) Type.title else Type.label)
+            KeyBox("", false, { vm.stepFloor(up = true) }, Modifier.weight(1f)) { GlyphIcon(Glyph.Up, p.ink) }
+            KeyCell(ParkingLogic.OUTDOOR, d.floor == ParkingLogic.OUTDOOR, { vm.setFloor(ParkingLogic.OUTDOOR) }, style = Type.heading)
+        }
+        Text("화살표로 B5 이하, 5F 이상도 고를 수 있어요", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 6.dp))
     }
 }

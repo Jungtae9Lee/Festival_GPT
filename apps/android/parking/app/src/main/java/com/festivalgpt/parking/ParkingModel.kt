@@ -3,7 +3,6 @@ package com.festivalgpt.parking
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
-import kotlin.math.ceil
 
 /** 주차 기록 한 건. [endedAt]이 null이면 지금 주차 중. */
 data class ParkingSession(
@@ -24,20 +23,18 @@ data class ParkingSession(
         get() = listOf(floor, zone).filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { "층·구역 없음" }
 }
 
-/** 주차비 계산 규칙. 기본 시간까지 기본 요금, 이후 단위 시간마다 추가 요금, 하루(24시간) 최대 요금. */
-data class FeeRule(
-    val baseMinutes: Int = 30,
-    val baseWon: Int = 0,
-    val unitMinutes: Int = 10,
-    val unitWon: Int = 0,
-    val dailyMaxWon: Int = 0,
+/** 자주 쓰는 주차장(예: 회사) 한 곳. [floors]가 비어 있으면 설정 안 함. */
+data class FavoriteLot(
+    val name: String = "",
+    val floors: List<String> = emptyList(),
 ) {
-    val isSet: Boolean get() = baseWon > 0 || unitWon > 0
+    val isSet: Boolean get() = floors.isNotEmpty()
+    val label: String get() = name.ifBlank { "자주 쓰는 주차장" }
 }
 
 data class AppSettings(
     val reminderHours: Int = 0,
-    val fee: FeeRule = FeeRule(),
+    val lot: FavoriteLot = FavoriteLot(),
 )
 
 object ParkingLogic {
@@ -108,26 +105,27 @@ object ParkingLogic {
         }
     }
 
-    /** 주차비 추정(원). 규칙이 없으면 null. */
-    fun estimateFee(rule: FeeRule, elapsedMs: Long): Int? {
-        if (!rule.isSet) return null
-        val minutes = ceil(elapsedMs.coerceAtLeast(0) / 60_000.0).toLong()
-        fun partial(min: Long): Long {
-            if (min <= 0) return 0
-            if (min <= rule.baseMinutes) return rule.baseWon.toLong()
-            val unit = rule.unitMinutes.coerceAtLeast(1)
-            val extraUnits = ceil((min - rule.baseMinutes) / unit.toDouble()).toLong()
-            return rule.baseWon + extraUnits * rule.unitWon
-        }
-        val total = if (rule.dailyMaxWon > 0) {
-            val days = minutes / 1440
-            val rest = minutes % 1440
-            days * rule.dailyMaxWon + minOf(partial(rest), rule.dailyMaxWon.toLong())
-        } else partial(minutes)
-        return total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
+    /** 설정 화면에서 고를 수 있는 층(아래층부터). */
+    val LOT_FLOOR_CHOICES: List<String> = (-9..-1).map { numberToFloor(it) } + (1..10).map { numberToFloor(it) }
 
-    fun won(amount: Int): String = "%,d원".format(amount)
+    /** 층 목록을 아래층 → 위층 순으로 정렬. 알 수 없는 이름은 뒤로. */
+    fun sortFloors(floors: Collection<String>): List<String> =
+        floors.distinct().sortedWith(compareBy({ floorToNumber(it) == null }, { floorToNumber(it) ?: 0 }))
+
+    /** "B2,B1,1F" ↔ 목록 */
+    fun encodeFloors(floors: List<String>): String = floors.joinToString(",")
+    fun decodeFloors(text: String?): List<String> =
+        text.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** "C-17" → ("C", "17"), "C" → ("C", ""), "17" → ("", "17") */
+    fun splitZone(zone: String): Pair<String, String> {
+        val parts = zone.split("-", limit = 2)
+        return when {
+            parts.size == 2 -> parts[0] to parts[1]
+            zone.isNotEmpty() && zone.all { it.isDigit() } -> "" to zone
+            else -> zone to ""
+        }
+    }
 
     private val DAYS = arrayOf("일", "월", "화", "수", "목", "금", "토")
 

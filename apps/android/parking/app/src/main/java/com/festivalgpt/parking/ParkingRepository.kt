@@ -27,11 +27,8 @@ class ParkingRepository(private val context: Context) {
         val CURRENT = stringPreferencesKey("current")
         val HISTORY = stringPreferencesKey("history")
         val REMINDER = intPreferencesKey("reminder_hours")
-        val FEE_BASE_MIN = intPreferencesKey("fee_base_min")
-        val FEE_BASE_WON = intPreferencesKey("fee_base_won")
-        val FEE_UNIT_MIN = intPreferencesKey("fee_unit_min")
-        val FEE_UNIT_WON = intPreferencesKey("fee_unit_won")
-        val FEE_DAY_MAX = intPreferencesKey("fee_day_max")
+        val LOT_NAME = stringPreferencesKey("lot_name")
+        val LOT_FLOORS = stringPreferencesKey("lot_floors")
     }
 
     val state: Flow<ParkingState> = store.data.map { it.toState() }
@@ -39,18 +36,14 @@ class ParkingRepository(private val context: Context) {
     suspend fun snapshot(): ParkingState = store.data.first().toState()
 
     private fun Preferences.toState(): ParkingState {
-        val d = FeeRule()
         return ParkingState(
             current = ParkingCodec.decode(this[Keys.CURRENT]),
             history = ParkingCodec.decodeList(this[Keys.HISTORY]),
             settings = AppSettings(
                 reminderHours = this[Keys.REMINDER] ?: 0,
-                fee = FeeRule(
-                    baseMinutes = this[Keys.FEE_BASE_MIN] ?: d.baseMinutes,
-                    baseWon = this[Keys.FEE_BASE_WON] ?: d.baseWon,
-                    unitMinutes = this[Keys.FEE_UNIT_MIN] ?: d.unitMinutes,
-                    unitWon = this[Keys.FEE_UNIT_WON] ?: d.unitWon,
-                    dailyMaxWon = this[Keys.FEE_DAY_MAX] ?: d.dailyMaxWon,
+                lot = FavoriteLot(
+                    name = this[Keys.LOT_NAME].orEmpty(),
+                    floors = ParkingLogic.decodeFloors(this[Keys.LOT_FLOORS]),
                 ),
             ),
         )
@@ -115,13 +108,13 @@ class ParkingRepository(private val context: Context) {
         store.edit { it[Keys.REMINDER] = hours }
     }
 
-    suspend fun setFee(rule: FeeRule) {
+    suspend fun setLot(lot: FavoriteLot) {
         store.edit {
-            it[Keys.FEE_BASE_MIN] = rule.baseMinutes
-            it[Keys.FEE_BASE_WON] = rule.baseWon
-            it[Keys.FEE_UNIT_MIN] = rule.unitMinutes
-            it[Keys.FEE_UNIT_WON] = rule.unitWon
-            it[Keys.FEE_DAY_MAX] = rule.dailyMaxWon
+            it[Keys.LOT_NAME] = lot.name
+            it[Keys.LOT_FLOORS] = ParkingLogic.encodeFloors(ParkingLogic.sortFloors(lot.floors))
+            // v0.1의 주차비 설정 값은 더 쓰지 않는다.
+            listOf("fee_base_min", "fee_base_won", "fee_unit_min", "fee_unit_won", "fee_day_max")
+                .forEach { k -> it.remove(intPreferencesKey(k)) }
         }
     }
 

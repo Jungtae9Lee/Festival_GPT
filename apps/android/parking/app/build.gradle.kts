@@ -13,21 +13,25 @@ android {
         applicationId = "com.festivalgpt.parking"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+        // 글자 인식(ML Kit 번들) 네이티브 라이브러리는 실제 폰 CPU(ARM)만 넣는다. x86은 에뮬레이터 전용이라 제외(약 -23MB).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // .so를 압축해 APK(내려받기) 크기를 줄인다(설치 시 풀림). 압축 안 하면 약 +10MB.
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildFeatures {
         compose = true
     }
@@ -47,6 +51,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.mlkit.text.korean)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

@@ -9,19 +9,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 private val REMINDER_CHOICES = listOf(0, 1, 2, 3, 4, 6)
@@ -73,29 +66,18 @@ fun SettingsScreen(vm: ParkingViewModel, st: ParkingState) {
                 style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 8.dp),
             )
 
-            SectionLabel("주차비 계산")
-            val f = st.settings.fee
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("기본 시간(분)", f.baseMinutes, Modifier.weight(1f)) { vm.setFee(f.copy(baseMinutes = it.coerceAtLeast(0))) }
-                NumberField("기본 요금(원)", f.baseWon, Modifier.weight(1f)) { vm.setFee(f.copy(baseWon = it)) }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("추가 단위(분)", f.unitMinutes, Modifier.weight(1f)) { vm.setFee(f.copy(unitMinutes = it.coerceAtLeast(1))) }
-                NumberField("추가 요금(원)", f.unitWon, Modifier.weight(1f)) { vm.setFee(f.copy(unitWon = it)) }
-            }
-            Spacer(Modifier.height(8.dp))
-            NumberField("하루 최대(원, 0이면 없음)", f.dailyMaxWon, Modifier.fillMaxWidth()) { vm.setFee(f.copy(dailyMaxWon = it)) }
+            SectionLabel("자주 쓰는 주차장")
             Text(
-                if (f.isSet) "예) 2시간 주차하면 약 ${ParkingLogic.won(ParkingLogic.estimateFee(f, 2 * 3_600_000L) ?: 0)}. 주차 카드에 예상 요금이 보여요."
-                else "주차장 요금표를 넣으면 주차 카드에 예상 요금이 보여요. 예: 30분 2,000원, 이후 10분마다 500원. 요금이 0이면 계산하지 않아요.",
-                style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 8.dp),
+                "회사처럼 매일 가는 주차장의 층을 골라 두면, 입력 화면 맨 위에 그 층만 크게 보여요.",
+                style = Type.caption, color = p.ink3, modifier = Modifier.padding(bottom = 10.dp),
             )
+            LotEditor(st.settings.lot, vm::setLot)
 
             SectionLabel("권한과 데이터")
             InfoRow("위치", "‘현재 위치도 저장’을 켤 때만 물어요. 야외 주차 위치를 지도 앱 길 안내에 쓰고, 백그라운드 추적은 하지 않아요.")
             InfoRow("알림", "경과 알림을 켤 때만 물어요(Android 13 이상).")
             InfoRow("카메라", "권한을 받지 않아요. 휴대폰 기본 카메라 앱으로 찍은 사진 한 장만 받아요.")
+            InfoRow("글자 읽기", "사진 속 층·구역 표지는 앱에 들어 있는 글자 인식 모델(Google ML Kit)로 이 기기 안에서 읽어요. 사진을 밖으로 보내지 않아요.")
             InfoRow("사진", "앨범 선택기로 고른 사진 한 장만 앱 안으로 복사해요. 갤러리 전체를 읽지 않아요.")
             InfoRow("데이터", "모든 기록은 이 기기 안에만 저장돼요. 인터넷을 쓰지 않고 서버도 없어요. 앱을 지우면 함께 지워져요.")
 
@@ -109,11 +91,11 @@ fun SettingsScreen(vm: ParkingViewModel, st: ParkingState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FloorTile("P", Type.title, radius = 10.dp, pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp))
                 Column(Modifier.padding(start = 12.dp)) {
-                    Text("어디 댔지  v0.1", style = Type.heading, color = p.ink)
-                    Text("주차 위치 기억 · 버전 0.1 (1)", style = Type.caption, color = p.ink3)
+                    Text("어디 댔지  v0.2", style = Type.heading, color = p.ink)
+                    Text("주차 위치 기억 · 버전 0.2 (2)", style = Type.caption, color = p.ink3)
                 }
             }
-            Text("글꼴: Pretendard (SIL Open Font License 1.1)", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 12.dp))
+            Text("글꼴: Pretendard (SIL Open Font License 1.1) · 글자 인식: Google ML Kit", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 12.dp))
         }
     }
 
@@ -140,30 +122,4 @@ private fun InfoRow(title: String, text: String) {
         Text(title, style = Type.label, color = Pal.ink, modifier = Modifier.widthIn(min = 56.dp))
         Text(text, style = Type.body.copy(fontSize = Type.caption.fontSize * 1.08f), color = Pal.ink2, modifier = Modifier.weight(1f))
     }
-}
-
-@Composable
-private fun NumberField(label: String, value: Int, modifier: Modifier = Modifier, onChange: (Int) -> Unit) {
-    val p = Pal
-    var text by rememberSaveable(label) { mutableStateOf(if (value == 0) "" else value.toString()) }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { s ->
-            val digits = s.filter { it.isDigit() }.take(7)
-            text = digits
-            onChange(digits.toIntOrNull() ?: 0)
-        },
-        label = { Text(label, style = Type.caption) },
-        placeholder = { Text("0", color = p.ink3) },
-        singleLine = true,
-        textStyle = Type.heading.copy(color = p.ink),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = p.ink, unfocusedBorderColor = p.line, cursorColor = p.ink,
-            focusedLabelColor = p.ink, unfocusedLabelColor = p.ink3,
-            focusedContainerColor = p.surface, unfocusedContainerColor = p.surface,
-        ),
-        modifier = modifier,
-    )
 }

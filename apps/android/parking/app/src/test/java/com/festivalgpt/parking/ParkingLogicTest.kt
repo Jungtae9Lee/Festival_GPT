@@ -41,24 +41,18 @@ class ParkingLogicTest {
         assertEquals("1일 3시간", ParkingLogic.duration(27 * hour))
     }
 
-    @Test fun feeNotSetIsNull() {
-        assertNull(ParkingLogic.estimateFee(FeeRule(), 3 * hour))
+    @Test fun floorSortingAndCodec() {
+        assertEquals(listOf("B3", "B1", "1F", "2F", "야외"), ParkingLogic.sortFloors(listOf("2F", "야외", "B1", "1F", "B3", "B1")))
+        assertEquals(listOf("B2", "B1"), ParkingLogic.decodeFloors(ParkingLogic.encodeFloors(listOf("B2", "B1"))))
+        assertEquals(emptyList<String>(), ParkingLogic.decodeFloors(""))
+        assertEquals(emptyList<String>(), ParkingLogic.decodeFloors(null))
     }
 
-    @Test fun feeBaseAndUnits() {
-        val rule = FeeRule(baseMinutes = 30, baseWon = 2000, unitMinutes = 10, unitWon = 500)
-        assertEquals(0, ParkingLogic.estimateFee(rule, 0))
-        assertEquals(2000, ParkingLogic.estimateFee(rule, 1 * min))
-        assertEquals(2000, ParkingLogic.estimateFee(rule, 30 * min))
-        assertEquals(2500, ParkingLogic.estimateFee(rule, 31 * min))
-        assertEquals(2500, ParkingLogic.estimateFee(rule, 40 * min))
-        assertEquals(2000 + 9 * 500, ParkingLogic.estimateFee(rule, 2 * hour))
-    }
-
-    @Test fun feeDailyMax() {
-        val rule = FeeRule(baseMinutes = 30, baseWon = 2000, unitMinutes = 10, unitWon = 500, dailyMaxWon = 20000)
-        assertEquals(20000, ParkingLogic.estimateFee(rule, 10 * hour))
-        assertEquals(20000 + 2000, ParkingLogic.estimateFee(rule, 24 * hour + 10 * min))
+    @Test fun splitZone() {
+        assertEquals("C" to "17", ParkingLogic.splitZone("C-17"))
+        assertEquals("C" to "", ParkingLogic.splitZone("C"))
+        assertEquals("" to "17", ParkingLogic.splitZone("17"))
+        assertEquals("" to "", ParkingLogic.splitZone(""))
     }
 
     @Test fun frequentFloorsOrder() {

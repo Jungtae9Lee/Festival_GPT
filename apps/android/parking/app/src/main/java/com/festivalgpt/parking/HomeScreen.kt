@@ -77,7 +77,7 @@ fun HomeScreen(vm: ParkingViewModel, st: ParkingState) {
         } else {
             item {
                 ParkedCard(
-                    s = cur, now = now, fee = st.settings.fee,
+                    s = cur, now = now,
                     highlight = vm.highlightParkedAt == cur.parkedAt, onHighlightDone = vm::highlightDone,
                     onEdit = vm::editCurrent, onPhoto = { viewPhoto = it }, wide = wide,
                     modifier = Modifier.widthIn(max = 560.dp),
@@ -117,7 +117,7 @@ fun HomeScreen(vm: ParkingViewModel, st: ParkingState) {
     }
     detail?.let { id ->
         val h = st.history.firstOrNull { it.parkedAt == id }
-        if (h == null) detail = null else HistoryDialog(h, st.settings.fee, onDelete = { vm.deleteHistory(id); detail = null }, onPhoto = { viewPhoto = it }, onDismiss = { detail = null })
+        if (h == null) detail = null else HistoryDialog(h, onDelete = { vm.deleteHistory(id); detail = null }, onPhoto = { viewPhoto = it }, onDismiss = { detail = null })
     }
     viewPhoto?.let { PhotoViewer(it) { viewPhoto = null } }
 }
@@ -149,7 +149,7 @@ private fun ParkHereButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ParkedCard(
-    s: ParkingSession, now: Long, fee: FeeRule, highlight: Boolean, onHighlightDone: () -> Unit,
+    s: ParkingSession, now: Long, highlight: Boolean, onHighlightDone: () -> Unit,
     onEdit: () -> Unit, onPhoto: (String) -> Unit, wide: Boolean, modifier: Modifier = Modifier,
 ) {
     val p = Pal
@@ -227,16 +227,6 @@ private fun ParkedCard(
             Labeled("주차 시각", ParkingLogic.hhmm(s.parkedAt), ParkingLogic.dateLabel(s.parkedAt), Modifier.weight(1f))
             Labeled("경과", ParkingLogic.clock(now - s.parkedAt), ParkingLogic.duration(now - s.parkedAt), Modifier.weight(1.2f))
         }
-        ParkingLogic.estimateFee(fee, now - s.parkedAt)?.let { won ->
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.surface2).padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("예상 주차비", style = Type.label, color = p.ink2, modifier = Modifier.weight(1f))
-                Text(ParkingLogic.won(won), style = Type.title, color = p.ink)
-            }
-        }
         if (s.hasLocation) {
             val lat = s.lat!!; val lng = s.lng!!
             Spacer(Modifier.height(16.dp))
@@ -294,7 +284,7 @@ private fun HistoryRow(h: ParkingSession, now: Long, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun HistoryDialog(h: ParkingSession, fee: FeeRule, onDelete: () -> Unit, onPhoto: (String) -> Unit, onDismiss: () -> Unit) {
+private fun HistoryDialog(h: ParkingSession, onDelete: () -> Unit, onPhoto: (String) -> Unit, onDismiss: () -> Unit) {
     val p = Pal
     val ctx = LocalContext.current
     AlertDialog(
@@ -311,7 +301,6 @@ private fun HistoryDialog(h: ParkingSession, fee: FeeRule, onDelete: () -> Unit,
                 Text("${ParkingLogic.dateLabel(h.parkedAt)} ${ParkingLogic.hhmm(h.parkedAt)} 주차", style = Type.body, color = p.ink2)
                 h.endedAt?.let {
                     Text("${ParkingLogic.hhmm(it)} 출차 · ${ParkingLogic.duration(it - h.parkedAt)}", style = Type.body, color = p.ink2)
-                    ParkingLogic.estimateFee(fee, it - h.parkedAt)?.let { w -> Text("예상 주차비 ${ParkingLogic.won(w)}", style = Type.body, color = p.ink2) }
                 }
                 if (h.memo.isNotBlank()) Text(h.memo, style = Type.body, color = p.ink, modifier = Modifier.padding(top = 8.dp))
                 h.photoPath?.let { path ->

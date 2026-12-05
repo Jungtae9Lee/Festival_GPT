@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -16,6 +17,17 @@ import java.io.File
 enum class Screen { Home, Entry, Settings }
 
 enum class LocState { Off, Locating, Found, Failed }
+
+/** 사진 글자 읽기 단계. Reading → (Done | Failed) → Confirmed(접힘) */
+enum class ScanPhase { Idle, Reading, Done, Failed, Confirmed }
+
+data class ScanState(
+    val phase: ScanPhase = ScanPhase.Idle,
+    val result: SignParser.Result? = null,
+    /** 자동으로 채운 층·구역(칩 강조·안내 문구용) */
+    val autoFloor: String? = null,
+    val autoZone: String? = null,
+)
 
 /** 입력 중인 주차 정보. ViewModel에 있으므로 화면 회전에도 유지된다. */
 data class Draft(
@@ -30,6 +42,7 @@ data class Draft(
     val accuracyM: Float? = null,
     /** 지금 주차 중인 기록을 고치는 중이면 그 시작 시각 */
     val editingParkedAt: Long? = null,
+    val scan: ScanState = ScanState(),
 ) {
     val zone: String get() = ParkingLogic.zoneOf(letter, number)
 }
@@ -51,6 +64,7 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var locJob: Job? = null
+    private var scanJob: Job? = null
 
     fun open(s: Screen) {
         screen = s
@@ -63,12 +77,7 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun editCurrent() {
         val cur = state.value?.current ?: return
-        val parts = cur.zone.split("-", limit = 2)
-        val (letter, number) = when {
-            parts.size == 2 -> parts[0] to parts[1]
-            cur.zone.all { it.isDigit() } -> "" to cur.zone
-            else -> cur.zone to ""
-        }
+        val (letter, number) = ParkingLogic.splitZone(cur.zone)
         draft = Draft(
             floor = cur.floor, letter = letter, number = number, memo = cur.memo, photoPath = cur.photoPath,
             locState = if (cur.hasLocation) LocState.Found else LocState.Off,
@@ -79,6 +88,7 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelEntry() {
         locJob?.cancel()
+        scanJob?.cancel()
         discardDraftPhotoIfNew(draft.photoPath)
         draft = Draft()
         screen = Screen.Home
@@ -106,13 +116,57 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removePhoto() {
+        scanJob?.cancel()
         discardDraftPhotoIfNew(draft.photoPath)
-        draft = draft.copy(photoPath = null)
+        draft = draft.copy(photoPath = null, scan = ScanState())
     }
 
     private fun setPhoto(path: String) {
         discardDraftPhotoIfNew(draft.photoPath)
         draft = draft.copy(photoPath = path)
+        scanPhoto()
+    }
+
+    /**
+     * 사진 속 표지 글자를 기기 안에서 읽어 층·구역을 채운다.
+     * 인식이 아주 빨라도 "읽는 중" 연출이 한 번은 보이도록 최소 [MIN_SCAN_MS]를 기다린다(실제 시간 기준).
+     */
+    fun scanPhoto() {
+        val path = draft.photoPath ?: return
+        scanJob?.cancel()
+        draft = draft.copy(scan = ScanState(ScanPhase.Reading))
+        scanJob = viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            val lines = SignScanner.readLines(path)
+            val result = lines?.let { SignParser.parse(it) }
+            val wait = MIN_SCAN_MS - (System.currentTimeMillis() - started)
+            if (wait > 0) delay(wait)
+            if (draft.photoPath != path) return@launch
+            if (result == null || result.isEmpty) {
+                draft = draft.copy(scan = ScanState(ScanPhase.Failed, result))
+                return@launch
+            }
+            var d = draft
+            result.floor?.let { d = d.copy(floor = it) }
+            result.zone?.let { z -> val (l, n) = ParkingLogic.splitZone(z); d = d.copy(letter = l, number = n) }
+            draft = d.copy(scan = ScanState(ScanPhase.Done, result, result.floor, result.zone))
+        }
+    }
+
+    /** 후보 칩: 이미 고른 층을 다시 누르면 비운다. */
+    fun pickFloorChip(f: String) = setFloor(f)
+
+    fun pickZoneChip(z: String) {
+        draft = if (draft.zone == z) draft.copy(letter = "", number = "")
+        else ParkingLogic.splitZone(z).let { (l, n) -> draft.copy(letter = l, number = n) }
+    }
+
+    fun reopenScan() {
+        if (draft.scan.result != null) draft = draft.copy(scan = draft.scan.copy(phase = ScanPhase.Done))
+    }
+
+    fun confirmScan() {
+        draft = draft.copy(scan = draft.scan.copy(phase = ScanPhase.Confirmed))
     }
 
     /** 저장된 기록이 쓰지 않는 사진만 지운다. */
@@ -142,6 +196,7 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
     fun save() {
         val d = draft
         locJob?.cancel()
+        scanJob?.cancel()
         val keepLoc = d.locState == LocState.Found
         val session = ParkingSession(
             parkedAt = d.editingParkedAt ?: System.currentTimeMillis(),
@@ -196,5 +251,9 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setFee(rule: FeeRule) = viewModelScope.launch { repo.setFee(rule) }
+    fun setLot(lot: FavoriteLot) = viewModelScope.launch { repo.setLot(lot) }
+
+    companion object {
+        const val MIN_SCAN_MS = 1400L
+    }
 }
