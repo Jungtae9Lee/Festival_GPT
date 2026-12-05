@@ -1,10 +1,10 @@
-# 우리집 약챙김 (가족 복약 공유) v0.2
+# 우리집 약챙김 (가족 복약 공유) v0.3
 
 가족이 먹는 약·영양제를 함께 챙기는 안드로이드 앱입니다.
 "엄마 2/3, 아들 1/1"처럼 오늘 누가 먹었는지 한눈에 보이고, 정한 시각에 알림을 받고, 오늘 현황을 가족 단톡방에 보낼 수 있습니다.
 **v0.2부터 가족이 각자 휴대폰에 앱을 깔고 초대 코드로 묶으면 서로의 복용 현황을 실시간으로 봅니다**(Firebase 무료 요금제, 자체 서버 없음).
 
-- 패키지명 `com.festivalgpt.familymeds` · 앱 이름 **우리집 약챙김** · versionCode 2 / versionName 0.2 (설정 화면에 `v0.2` 표시)
+- 패키지명 `com.festivalgpt.familymeds` · 앱 이름 **우리집 약챙김** · versionCode 3 / versionName 0.3 (설정 화면에 `v0.3` 표시)
 - **두 가지 모드**: `app/google-services.json`이 있으면 가족 공유를 켤 수 있고, 없으면(저장소 기본 빌드) v0.1처럼 기기 안(DataStore)에서만 동작. 가족 공유를 켜지 않아도 로컬 전용.
 - 가족 공유 설정 방법: **[FIREBASE_SETUP.md](FIREBASE_SETUP.md)** · 보안 규칙: **[firestore.rules](firestore.rules)** (규칙 테스트 `rules-test/`)
 - 로그인 정보 없음(익명 로그인), 광고 없음.
@@ -99,6 +99,13 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 cd rules-test && npm install && npm test                  # 보안 규칙 테스트 19개 (Firebase 에뮬레이터, Java 21+)
 ./gradlew assembleRelease        # R8 축소 빌드 (서명 전)
 ```
+
+## v0.3 — 실제 Firebase 프로젝트 연결 (2026-12-05)
+
+- versionCode 3 / versionName 0.3. 실제 프로젝트(`family-meds-1a7eb`)의 `google-services.json`을 넣고 빌드(파일은 `.gitignore`라 저장소에 없음).
+- 가족 공유 오류 문구를 콘솔 설정 단계별로 구분: 익명 로그인 꺼짐(`CONFIGURATION_NOT_FOUND`·`ADMIN_ONLY_OPERATION`) / Firestore 없음 / 보안 규칙 미게시(`insufficient permissions`). 예전에는 모두 "잠시 뒤 다시 해 주세요 (FirebaseException)".
+- 확인한 것: 실제 프로젝트로 빌드한 앱을 에뮬레이터에서 실행 → 가족 공유 시작 → 익명 로그인이 `CONFIGURATION_NOT_FOUND`로 실패하고 새 문구("Authentication → 익명 로그인을 사용 설정해 주세요")가 뜸. REST로도 같은 결과, Firestore는 서비스 단계에서 거부(데이터베이스 미생성으로 판단). 설정 화면 `v0.3`.
+- 못 한 것: [FIREBASE_SETUP.md](FIREBASE_SETUP.md) 4~6단계(익명 로그인 사용 설정, Firestore 서울 프로덕션 모드 생성, `firestore.rules` 게시)가 콘솔에서 아직 안 돼 있어 실제 서비스로 가족 만들기·코드 참여·실시간 반영은 시험하지 못함. 주인이 4~6단계를 마치면 같은 APK로 바로 동작해야 함(다시 빌드 불필요).
 
 ## v0.2에서 확인한 것 (Firebase Local Emulator Suite + Android 에뮬레이터 2대, 실제 키 없이)
 

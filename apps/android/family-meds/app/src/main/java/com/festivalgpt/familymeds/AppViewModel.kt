@@ -70,10 +70,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 onError("인터넷 연결을 확인해 주세요. 가족 공유를 시작할 때는 연결이 필요해요.")
             } catch (e: Exception) {
                 android.util.Log.w("FamilyCloud", "cloud job", e)
-                onError("잠시 뒤 다시 해 주세요 (${e.javaClass.simpleName})")
+                onError(cloudErrorMessage(e))
             } finally {
                 _busy.value = false
             }
+        }
+    }
+
+    /**
+     * (v0.3) Firebase 콘솔 설정이 덜 된 경우를 알아볼 수 있는 문구로 바꾼다.
+     * 실제 프로젝트에서 본 오류: 익명 로그인 전 Authentication 미시작 → CONFIGURATION_NOT_FOUND.
+     */
+    private fun cloudErrorMessage(e: Exception): String {
+        val m = generateSequence<Throwable>(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+        return when {
+            "CONFIGURATION_NOT_FOUND" in m || "ADMIN_ONLY_OPERATION" in m || "OPERATION_NOT_ALLOWED" in m || "restricted to administrators" in m ->
+                "가족 공유 준비가 덜 됐어요: Firebase 콘솔에서 Authentication → 익명 로그인을 사용 설정해 주세요."
+            "does not exist" in m || "has not been used" in m || "is disabled" in m ->
+                "가족 공유 준비가 덜 됐어요: Firebase 콘솔에서 Firestore 데이터베이스를 만들어 주세요."
+            "insufficient permissions" in m ->
+                "가족 공유 준비가 덜 됐어요: Firestore 보안 규칙(firestore.rules)을 게시해 주세요."
+            else -> "잠시 뒤 다시 해 주세요 (${e.javaClass.simpleName})"
         }
     }
 
