@@ -1,0 +1,147 @@
+package com.festivalgpt.familymeds
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.util.UUID
+
+class AppViewModel(app: Application) : AndroidViewModel(app) {
+    private val ctx get() = getApplication<Application>()
+
+    /** null = 아직 저장소를 읽는 중 */
+    val data: StateFlow<AppData?> = Repo.store(app).data
+        .map<AppData, AppData?> { it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _today = MutableStateFlow(LocalDate.now())
+    val today: StateFlow<LocalDate> = _today.asStateFlow()
+
+    init {
+        // 자정이 지나면 '오늘'을 바꾼다.
+        viewModelScope.launch {
+            while (true) {
+                delay(30_000)
+                refreshToday()
+            }
+        }
+        viewModelScope.launch { Reminders.reschedule(ctx, Repo.current(ctx)) }
+    }
+
+    fun refreshToday() {
+        val now = LocalDate.now()
+        if (now != _today.value) _today.value = now
+    }
+
+    private fun update(f: (AppData) -> AppData) {
+        viewModelScope.launch { Repo.update(ctx, f) }
+    }
+
+    fun toggle(dose: Dose, date: LocalDate) {
+        val nowTaking = !dose.taken
+        update { Schedule.toggle(it, dose.key, System.currentTimeMillis()) }
+        if (nowTaking) {
+            // 이미 떠 있는 알림이 있고 그 시각 것을 다 먹었으면 치운다.
+            viewModelScope.launch {
+                val d = Repo.current(ctx)
+                val left = Schedule.dosesOn(d, date, dose.member.id).filter { it.minute == dose.minute && !it.taken }
+                if (left.isEmpty()) Reminders.cancel(ctx, date.toEpochDay(), dose.member.id, dose.minute)
+            }
+        }
+    }
+
+    fun saveMember(m: Member) = update { d ->
+        val exists = d.members.any { it.id == m.id }
+        d.copy(members = if (exists) d.members.map { if (it.id == m.id) m else it } else d.members + m)
+    }
+
+    fun deleteMember(id: String) = update { d ->
+        val medIds = d.meds.filter { it.memberId == id }.map { it.id }.toSet()
+        d.copy(
+            members = d.members.filterNot { it.id == id },
+            meds = d.meds.filterNot { it.memberId == id },
+            intakes = d.intakes.filterKeys { k -> k.split('|').getOrNull(1) !in medIds },
+        )
+    }
+
+    fun moveMember(id: String, delta: Int) = update { d ->
+        val i = d.members.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in d.members.indices) d
+        else d.copy(members = d.members.toMutableList().apply { add(j, removeAt(i)) })
+    }
+
+    fun saveMed(m: Med) = update { d ->
+        val exists = d.meds.any { it.id == m.id }
+        d.copy(meds = if (exists) d.meds.map { if (it.id == m.id) m else it } else d.meds + m)
+    }
+
+    /** 기록이 있으면 '오늘부터 그만'으로 남겨 과거 달성률을 지키고, 기록이 없으면 지운다. */
+    fun deleteMed(id: String) = update { d ->
+        val hasHistory = d.intakes.keys.any { it.split('|').getOrNull(1) == id }
+        val today = LocalDate.now().toEpochDay()
+        val med = d.meds.firstOrNull { it.id == id } ?: return@update d
+        if (hasHistory && med.startDay < today) {
+            d.copy(meds = d.meds.map { if (it.id == id) it.copy(endDay = today) else it })
+        } else {
+            d.copy(
+                meds = d.meds.filterNot { it.id == id },
+                intakes = d.intakes.filterKeys { k -> k.split('|').getOrNull(1) != id },
+            )
+        }
+    }
+
+    fun setSettings(f: (Settings) -> Settings) = update { it.copy(settings = f(it.settings)) }
+
+    fun rescheduleNow() {
+        viewModelScope.launch { Reminders.reschedule(ctx, Repo.current(ctx)) }
+    }
+
+    /** 처음 둘러보기용 예시 가족(지난 3주 기록 포함). 언제든 지울 수 있다. */
+    fun loadSample() = update { d ->
+        if (d.members.isNotEmpty()) return@update d
+        sampleData(d, LocalDate.now())
+    }
+
+    companion object {
+        fun newId(): String = UUID.randomUUID().toString().take(12)
+
+        fun sampleData(d: AppData, now: LocalDate): AppData {
+        val start = now.minusDays(20).toEpochDay()
+        val me = Member(newId(), "나", 1, "")
+        val mom = Member(newId(), "엄마", 0, "")
+        val son = Member(newId(), "아들", 4, "")
+        val withMeds = d.copy(
+            members = listOf(me, mom, son),
+            meds = listOf(
+                Med(newId(), me.id, "비타민 B", "1알", listOf(DoseTime(Slot.MORNING)), memo = "식후", startDay = start),
+                Med(newId(), me.id, "비타민 C", "1알", listOf(DoseTime(Slot.MORNING)), memo = "식후", startDay = start),
+                Med(newId(), mom.id, "알레르기 약", "1알", listOf(DoseTime(Slot.EVENING)), startDay = start),
+                Med(newId(), mom.id, "유산균", "1포", listOf(DoseTime(Slot.MORNING)), memo = "공복", startDay = start),
+                Med(newId(), mom.id, "오메가3", "1알", listOf(DoseTime(minute = 13 * 60)), days = 0b001_0101, startDay = start),
+                Med(newId(), son.id, "어린이 비타민", "2알", listOf(DoseTime(Slot.MORNING)), startDay = start),
+            ),
+        )
+        // 예시 기록: 가끔 깜빡한 날이 있고, 최근 6일은 모두 다 먹음
+        val rnd = java.util.Random(7)
+        val keys = ArrayList<String>()
+        var day = LocalDate.ofEpochDay(start)
+        while (day.isBefore(now)) {
+            val recent = day.isAfter(now.minusDays(7))
+            Schedule.dosesOn(withMeds, day).forEach { dose ->
+                if (recent || rnd.nextFloat() > 0.13f) keys += dose.key
+            }
+            day = day.plusDays(1)
+        }
+        return Schedule.markTaken(withMeds, keys, System.currentTimeMillis())
+        }
+    }
+}

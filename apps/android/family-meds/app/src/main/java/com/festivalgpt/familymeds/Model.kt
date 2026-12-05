@@ -1,0 +1,206 @@
+package com.festivalgpt.familymeds
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+
+/** 하루 중 복용 시간대. 실제 시각은 설정에서 가족에 맞게 바꿀 수 있다. */
+enum class Slot(val label: String, val defaultMinute: Int) {
+    MORNING("아침", 8 * 60),
+    LUNCH("점심", 12 * 60 + 30),
+    EVENING("저녁", 18 * 60 + 30),
+    BEDTIME("자기 전", 22 * 60),
+}
+
+/** 복용 시각 하나. [slot]이 있으면 시간대(설정 시각을 따름), 없으면 [minute](0~1439) 고정 시각. */
+data class DoseTime(val slot: Slot? = null, val minute: Int = 0) {
+    val key: String get() = slot?.let { "S:${it.name}" } ?: "T:$minute"
+
+    fun minuteOf(settings: Settings): Int = slot?.let { settings.slotMinute(it) } ?: minute
+
+    /** 화면용 이름: "아침" 또는 "오전 9:30" */
+    fun label(): String = slot?.label ?: formatClock(minute)
+
+    companion object {
+        fun parse(key: String): DoseTime? = when {
+            key.startsWith("S:") -> Slot.entries.firstOrNull { it.name == key.substring(2) }?.let { DoseTime(slot = it) }
+            key.startsWith("T:") -> key.substring(2).toIntOrNull()?.takeIf { it in 0 until 1440 }?.let { DoseTime(minute = it) }
+            else -> null
+        }
+    }
+}
+
+data class Member(
+    val id: String,
+    val name: String,
+    val color: Int = 0,
+    /** 이모지 한 글자. 비어 있으면 이름 첫 글자를 쓴다. */
+    val icon: String = "",
+)
+
+data class Med(
+    val id: String,
+    val memberId: String,
+    val name: String,
+    val amount: String = "",
+    val times: List<DoseTime> = listOf(DoseTime(Slot.MORNING)),
+    /** 요일 비트: 월=1, 화=2, … 일=64. 127이면 매일. */
+    val days: Int = ALL_DAYS,
+    val memo: String = "",
+    /** 이 날부터 일정에 들어감(epochDay). 과거 기록 달성률이 새로 등록한 약 때문에 바뀌지 않게 한다. */
+    val startDay: Long = 0,
+    /** 그만 먹기로 한 날(epochDay, 이 날부터 일정에서 빠짐). null이면 계속. */
+    val endDay: Long? = null,
+) {
+    fun activeOn(date: LocalDate): Boolean {
+        val e = date.toEpochDay()
+        return e >= startDay && (endDay == null || e < endDay) && takesOn(days, date.dayOfWeek)
+    }
+
+    val archived: Boolean get() = endDay != null
+}
+
+const val ALL_DAYS = 0b111_1111
+
+fun dayBit(d: DayOfWeek): Int = 1 shl (d.value - 1)
+fun takesOn(days: Int, d: DayOfWeek): Boolean = days and dayBit(d) != 0
+
+data class Settings(
+    val slotMinutes: Map<Slot, Int> = emptyMap(),
+    val bigText: Boolean = false,
+    val reminders: Boolean = true,
+) {
+    fun slotMinute(s: Slot): Int = slotMinutes[s] ?: s.defaultMinute
+}
+
+data class AppData(
+    val members: List<Member> = emptyList(),
+    val meds: List<Med> = emptyList(),
+    /** 먹음 기록: [Schedule.intakeKey] → 체크한 시각(ms) */
+    val intakes: Map<String, Long> = emptyMap(),
+    val settings: Settings = Settings(),
+)
+
+/** 특정 날의 복용 한 번 */
+data class Dose(
+    val member: Member,
+    val med: Med,
+    val time: DoseTime,
+    val minute: Int,
+    val key: String,
+    val takenAt: Long?,
+) {
+    val taken: Boolean get() = takenAt != null
+}
+
+data class Progress(val taken: Int, val total: Int) {
+    val done: Boolean get() = total > 0 && taken >= total
+    val rate: Float get() = if (total == 0) 0f else taken.toFloat() / total
+}
+
+object Schedule {
+    fun intakeKey(date: LocalDate, medId: String, time: DoseTime): String =
+        "${date.toEpochDay()}|$medId|${time.key}"
+
+    /** 그 날 먹을 것 전부. 가족 순서 → 시각 → 약 이름 순. */
+    fun dosesOn(data: AppData, date: LocalDate, memberId: String? = null): List<Dose> {
+        val out = ArrayList<Dose>()
+        data.members.forEach { m ->
+            if (memberId != null && m.id != memberId) return@forEach
+            val list = ArrayList<Dose>()
+            data.meds.filter { it.memberId == m.id && it.activeOn(date) }.forEach { med ->
+                med.times.distinctBy { it.key }.forEach { t ->
+                    val k = intakeKey(date, med.id, t)
+                    list += Dose(m, med, t, t.minuteOf(data.settings), k, data.intakes[k])
+                }
+            }
+            list.sortWith(compareBy({ it.minute }, { it.med.name }))
+            out += list
+        }
+        return out
+    }
+
+    fun progress(data: AppData, date: LocalDate, memberId: String? = null): Progress {
+        val d = dosesOn(data, date, memberId)
+        return Progress(d.count { it.taken }, d.size)
+    }
+
+    /**
+     * 연속 복용 일수: 먹을 것을 다 먹은 날이 며칠째 이어지는지.
+     * 먹을 게 없는 날은 건너뛰고(끊기지 않음), 오늘은 아직 덜 먹었어도 끊지 않는다.
+     */
+    fun streak(data: AppData, today: LocalDate, memberId: String? = null): Int {
+        val meds = data.meds.filter { memberId == null || it.memberId == memberId }
+        val earliest = meds.minOfOrNull { it.startDay } ?: return 0
+        var count = 0
+        if (progress(data, today, memberId).done) count++
+        var d = today.minusDays(1)
+        var guard = 0
+        while (d.toEpochDay() >= earliest && guard++ < 3660) {
+            val p = progress(data, d, memberId)
+            if (p.total > 0) {
+                if (p.done) count++ else break
+            }
+            d = d.minusDays(1)
+        }
+        return count
+    }
+
+    /** 달력용: 그 달 각 날짜의 진행률. 오늘 이후 날짜는 넣지 않는다. */
+    fun monthProgress(data: AppData, month: YearMonth, today: LocalDate, memberId: String? = null): Map<LocalDate, Progress> {
+        val out = LinkedHashMap<LocalDate, Progress>()
+        for (day in 1..month.lengthOfMonth()) {
+            val d = month.atDay(day)
+            if (d.isAfter(today)) break
+            out[d] = progress(data, d, memberId)
+        }
+        return out
+    }
+
+    /** [now] 이후 가장 가까운, 아직 안 먹은 복용 시각. 일주일 안에서 찾는다. */
+    fun nextReminder(data: AppData, now: LocalDateTime): LocalDateTime? {
+        for (offset in 0..7L) {
+            val date = now.toLocalDate().plusDays(offset)
+            val next = dosesOn(data, date)
+                .filter { !it.taken }
+                .map { date.atStartOfDay().plusMinutes(it.minute.toLong()) }
+                .filter { it.isAfter(now) }
+                .minOrNull()
+            if (next != null) return next
+        }
+        return null
+    }
+
+    /** 알림 한 번에 묶을 복용들: 그 날·그 시각에 아직 안 먹은 것, 가족별로. */
+    fun dueAt(data: AppData, date: LocalDate, minute: Int): Map<Member, List<Dose>> =
+        dosesOn(data, date).filter { it.minute == minute && !it.taken }.groupBy { it.member }
+
+    fun markTaken(data: AppData, keys: Collection<String>, at: Long): AppData =
+        data.copy(intakes = data.intakes + keys.associateWith { at })
+
+    fun toggle(data: AppData, key: String, at: Long): AppData =
+        if (data.intakes.containsKey(key)) data.copy(intakes = data.intakes - key)
+        else data.copy(intakes = data.intakes + (key to at))
+}
+
+fun formatClock(minute: Int): String {
+    val h = minute / 60
+    val m = minute % 60
+    val ampm = if (h < 12) "오전" else "오후"
+    val h12 = when (val x = h % 12) { 0 -> 12; else -> x }
+    return "$ampm $h12:${m.toString().padStart(2, '0')}"
+}
+
+private val DAY_NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
+
+fun dayName(d: DayOfWeek): String = DAY_NAMES[d.value - 1]
+
+/** "매일", "평일", "주말", "월·수·금" */
+fun daysLabel(days: Int): String = when (days and ALL_DAYS) {
+    ALL_DAYS -> "매일"
+    0b001_1111 -> "평일"
+    0b110_0000 -> "주말"
+    0 -> "요일 없음"
+    else -> DayOfWeek.entries.filter { takesOn(days, it) }.joinToString("·") { dayName(it) }
+}

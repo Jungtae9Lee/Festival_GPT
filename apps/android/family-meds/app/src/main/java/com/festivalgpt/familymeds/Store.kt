@@ -1,0 +1,46 @@
+package com.festivalgpt.familymeds
+
+import android.content.Context
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataStore
+import androidx.datastore.core.Serializer
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.dataStore
+import kotlinx.coroutines.flow.first
+import java.io.InputStream
+import java.io.OutputStream
+
+private object AppDataSerializer : Serializer<AppData> {
+    override val defaultValue: AppData = AppData()
+
+    override suspend fun readFrom(input: InputStream): AppData =
+        try {
+            Codec.decode(input.readBytes().toString(Charsets.UTF_8))
+        } catch (e: Exception) {
+            throw CorruptionException("데이터를 읽을 수 없음", e)
+        }
+
+    override suspend fun writeTo(t: AppData, output: OutputStream) {
+        output.write(Codec.encode(t).toByteArray(Charsets.UTF_8))
+    }
+}
+
+private val Context.appStore: DataStore<AppData> by dataStore(
+    fileName = "family_meds.json",
+    serializer = AppDataSerializer,
+    corruptionHandler = ReplaceFileCorruptionHandler { AppData() },
+)
+
+/** 기기 안 저장소. 화면·알림·재부팅 수신기가 모두 이 한 곳을 쓴다. */
+object Repo {
+    fun store(ctx: Context): DataStore<AppData> = ctx.applicationContext.appStore
+
+    suspend fun current(ctx: Context): AppData = store(ctx).data.first()
+
+    /** 데이터를 바꾸고 다음 알림을 다시 맞춘다. */
+    suspend fun update(ctx: Context, transform: (AppData) -> AppData): AppData {
+        val result = store(ctx).updateData(transform)
+        Reminders.reschedule(ctx.applicationContext, result)
+        return result
+    }
+}
