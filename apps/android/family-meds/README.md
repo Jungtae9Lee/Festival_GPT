@@ -105,7 +105,8 @@ cd rules-test && npm install && npm test                  # 보안 규칙 테스
 - versionCode 3 / versionName 0.3. 실제 프로젝트(`family-meds-1a7eb`)의 `google-services.json`을 넣고 빌드(파일은 `.gitignore`라 저장소에 없음).
 - 가족 공유 오류 문구를 콘솔 설정 단계별로 구분: 익명 로그인 꺼짐(`CONFIGURATION_NOT_FOUND`·`ADMIN_ONLY_OPERATION`) / Firestore 없음 / 보안 규칙 미게시(`insufficient permissions`). 예전에는 모두 "잠시 뒤 다시 해 주세요 (FirebaseException)".
 - 확인한 것: 실제 프로젝트로 빌드한 앱을 에뮬레이터에서 실행 → 가족 공유 시작 → 익명 로그인이 `CONFIGURATION_NOT_FOUND`로 실패하고 새 문구("Authentication → 익명 로그인을 사용 설정해 주세요")가 뜸. REST로도 같은 결과, Firestore는 서비스 단계에서 거부(데이터베이스 미생성으로 판단). 설정 화면 `v0.3`.
-- 못 한 것: [FIREBASE_SETUP.md](FIREBASE_SETUP.md) 4~6단계(익명 로그인 사용 설정, Firestore 서울 프로덕션 모드 생성, `firestore.rules` 게시)가 콘솔에서 아직 안 돼 있어 실제 서비스로 가족 만들기·코드 참여·실시간 반영은 시험하지 못함. 주인이 4~6단계를 마치면 같은 APK로 바로 동작해야 함(다시 빌드 불필요).
+- 콘솔 4~6단계 완료 후 실제 프로젝트에서 확인(에뮬레이터 2대, 같은 v0.3 디버그 APK): 익명 로그인 → A(엄마)가 예시 가족으로 **가족 공유 시작** → 초대 코드 → B가 **코드로 참여**·"아들" 선택 → B 체크가 A에 "아들이 체크"로 3초 안에 반영, A 체크도 B에 반영 → A 와이파이·데이터 끔 → "오프라인 · 연결되면 맞춰져요" 표시 중 체크(B는 그대로) → 다시 켜면 5초 안에 B에 반영, A는 "가족과 실시간 공유 중"으로 돌아옴. 두 기기 모두 logcat에 FATAL·PERMISSION_DENIED 없음. 시험 뒤 두 기기에서 **공유 끄기**도 오류 없이 됨.
+- 남은 것: 시험으로 만든 Firestore 문서(`families/` 가족 1개와 하위 문서, `invites/`, `joinAttempts/`)와 익명 계정 2개는 앱에서 지울 수 없어(규칙상 관리자만) 콘솔에서 지워야 함.
 
 ## v0.2에서 확인한 것 (Firebase Local Emulator Suite + Android 에뮬레이터 2대, 실제 키 없이)
 
