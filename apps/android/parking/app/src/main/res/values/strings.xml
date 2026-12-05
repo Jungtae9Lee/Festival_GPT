@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">어디 댔지</string>
+    <string name="widget_description">지금 주차한 층·구역과 경과 시간</string>
+</resources>
