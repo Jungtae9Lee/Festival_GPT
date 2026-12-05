@@ -55,6 +55,14 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             "먹을 시각이 되면 가족별로 알려 줘요. 알림에서 바로 '먹었음'을 누를 수 있어요.",
             s.reminders,
         ) { v -> vm.setSettings { it.copy(reminders = v) } }
+        if (s.reminders && data.family != null) {
+            SwitchRow(
+                "내 것만 알림",
+                data.me?.let { "가족 공유 중이에요. 켜면 이 휴대폰에서는 ${it.name} 것만 알려요." }
+                    ?: "가족 공유 중이에요. 가족 화면에서 '이 휴대폰은 누구'를 먼저 골라 주세요.",
+                s.remindMineOnly,
+            ) { v -> vm.setSettings { it.copy(remindMineOnly = v) } }
+        }
         if (s.reminders) {
             PermissionRow(
                 "알림 표시 권한",
@@ -105,8 +113,12 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "모든 기록은 이 휴대폰 안에만 저장돼요. 서버로 보내거나 광고에 쓰지 않아요. " +
-                    "앱을 지우면 기록도 함께 지워져요.",
+                if (data.family != null)
+                    "가족 공유 중이에요. 가족·약·복용 기록은 Google Firebase(Cloud Firestore)에 저장되고, " +
+                        "초대 코드로 들어온 가족 휴대폰만 읽고 쓸 수 있어요. 로그인 정보는 받지 않아요(익명 로그인). 광고에 쓰지 않아요."
+                else
+                    "모든 기록은 이 휴대폰 안에만 저장돼요. 서버로 보내거나 광고에 쓰지 않아요. " +
+                        "앱을 지우면 기록도 함께 지워져요.",
                 style = MaterialTheme.typography.bodyMedium, color = p.ink2,
             )
             Spacer(Modifier.height(8.dp))
@@ -116,7 +128,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "여러 휴대폰에서 함께 보는 기능은 다음 버전에서 준비하고 있어요. 지금은 '오늘' 화면의 공유 버튼으로 가족 단톡방에 현황을 보낼 수 있어요.",
+                if (vm.cloudAvailable) "여러 휴대폰에서 함께 보려면 '가족' 화면에서 가족 공유를 켜세요."
+                else "이 앱에는 가족 공유 설정이 없어 이 휴대폰 안에서만 동작해요. '오늘' 화면의 공유 버튼으로 가족 단톡방에 현황을 보낼 수 있어요.",
                 style = MaterialTheme.typography.bodyMedium, color = p.ink3,
             )
             Spacer(Modifier.height(8.dp))

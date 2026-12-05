@@ -37,9 +37,19 @@ object Repo {
 
     suspend fun current(ctx: Context): AppData = store(ctx).data.first()
 
-    /** 데이터를 바꾸고 다음 알림을 다시 맞춘다. */
+    /**
+     * 데이터를 바꾸고 다음 알림을 다시 맞춘다.
+     * 가족 공유 중이면 바뀐 부분만 Firestore에 보낸다(오프라인이면 Firestore가 보관했다가 나중에 보냄).
+     */
     suspend fun update(ctx: Context, transform: (AppData) -> AppData): AppData {
-        val result = store(ctx).updateData(transform)
+        var before: AppData? = null
+        val result = store(ctx).updateData { before = it; transform(it) }
+        val fam = result.family
+        val old = before
+        if (fam != null && old != null && old.family?.familyId == fam.familyId && Cloud.available) {
+            val uid = Cloud.currentUid() ?: runCatching { Cloud.uid() }.getOrNull()
+            if (uid != null) Cloud.push(fam.familyId, FamilySchema.diff(old, result, uid))
+        }
         Reminders.reschedule(ctx.applicationContext, result)
         return result
     }

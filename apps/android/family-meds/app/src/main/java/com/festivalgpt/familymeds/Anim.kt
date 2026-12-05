@@ -22,7 +22,13 @@ object AnimConfig {
     const val DONE_MS = 900L
     /** 체크 해제 시 빠지는 시간 */
     const val UNCHECK_MS = 200L
+    /** 다른 가족이 체크한 것이 실시간으로 들어올 때 줄이 빛났다 사라지는 시간 */
+    const val REMOTE_MS = 1600L
 }
+
+/** 다른 가족 체크 연출: 빠르게 밝아졌다가(앞 18%) 천천히 사라진다. 0~1 → 밝기 0~1 */
+fun remoteGlow(t: Float): Float =
+    if (t < 0.18f) easeOutCubic(t / 0.18f) else 1f - easeInOutCubic((t - 0.18f) / 0.82f)
 
 /** 0→1 진행을 프레임마다 [onFrame]에 넘긴다. 실제 경과 시간 기준이라 애니메이터 배율과 무관. */
 suspend fun frameProgress(durationMs: Long, onFrame: (Float) -> Unit) {

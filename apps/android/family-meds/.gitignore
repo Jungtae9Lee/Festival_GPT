@@ -6,3 +6,10 @@ build/
 *.iml
 .DS_Store
 captures/
+# Firebase 설정은 주인이 직접 만든다(FIREBASE_SETUP.md). 저장소에 올리지 않는다.
+google-services.json
+app/google-services.json
+# Firebase 에뮬레이터·규칙 테스트
+rules-test/node_modules/
+*-debug.log
+.firebase/

@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -93,6 +94,10 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
             item { Welcome(onAddFamily, vm::loadSample) }
             return@LazyColumn
         }
+        if (data.family != null) {
+            item { SyncStatusLine(vm, Modifier.padding(horizontal = ScreenPad).padding(bottom = 12.dp)) }
+            if (data.me == null) item { WhoAmIBanner(vm, data) }
+        }
         item { SummaryStrip(data, today, byMember) }
         if (data.settings.reminders && data.meds.any { !it.archived }) {
             item { PermissionBanner(onOpenSettings) }
@@ -109,7 +114,10 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
                 }
             }
             list.forEach { dose ->
-                item(key = dose.key) { DoseRow(dose) { vm.toggle(dose, today) } }
+                item(key = dose.key) {
+                    val checker = dose.takenBy?.let { id -> data.members.firstOrNull { it.id == id } }
+                    DoseRow(dose, checker, showChecker = data.family != null) { vm.toggle(dose, today) }
+                }
             }
             item(key = "s-${member.id}") { Spacer(Modifier.height(20.dp)) }
         }
@@ -266,17 +274,81 @@ private fun MemberHeader(member: Member, list: List<Dose>) {
     }
 }
 
+/** 가족 공유 중 이 휴대폰 주인을 아직 안 골랐을 때 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun DoseRow(dose: Dose, onToggle: () -> Unit) {
+private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
+    val p = pal()
+    Column(
+        Modifier
+            .padding(horizontal = ScreenPad)
+            .padding(bottom = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(p.paper2)
+            .padding(16.dp)
+    ) {
+        Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text("고르면 체크할 때 누가 체크했는지 가족에게 보여요.", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            data.members.forEach { m -> Chip(m.name, false, { vm.setMe(m.id) }, color = p.member(m.color)) }
+        }
+    }
+}
+
+/** "엄마가 체크 · 오전 8:12" */
+fun checkerLabel(dose: Dose, checker: Member?): String? {
+    val at = dose.takenAt ?: return null
+    val t = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+    val clock = formatClock(t.hour * 60 + t.minute)
+    return when {
+        checker == null -> null
+        checker.id == dose.member.id -> "직접 체크 · $clock"
+        else -> "${checker.name}${josaIGa(checker.name)} 체크 · $clock"
+    }
+}
+
+/** 받침 있으면 '이', 없으면 '가' */
+fun josaIGa(word: String): String {
+    val c = word.lastOrNull() ?: return "가"
+    if (c !in '가'..'힣') return "가"
+    return if ((c - '가') % 28 != 0) "이" else "가"
+}
+
+@Composable
+private fun DoseRow(dose: Dose, checker: Member?, showChecker: Boolean, onToggle: () -> Unit) {
     val p = pal()
     val view = LocalView.current
+    // 이 휴대폰에서 누른 것인지 기억: 아니면 다른 가족이 체크한 것 → 줄 전체가 은은하게 빛나는 연출
+    val tappedHere = remember { booleanArrayOf(false) }
+    val lastTaken = remember { booleanArrayOf(dose.taken) }
+    val glow = remember { mutableFloatStateOf(-1f) }
+    LaunchedEffect(dose.taken) {
+        if (lastTaken[0] == dose.taken) return@LaunchedEffect
+        lastTaken[0] = dose.taken
+        val remote = !tappedHere[0]
+        tappedHere[0] = false
+        if (dose.taken && remote) {
+            frameProgress(AnimConfig.REMOTE_MS) { glow.floatValue = it }
+            glow.floatValue = -1f
+        }
+    }
     val clickToggle = {
+        tappedHere[0] = true
         if (!dose.taken) view.confirmHaptic()
         onToggle()
     }
+    val g = glow.floatValue
+    val glowAlpha = if (g in 0f..1f) remoteGlow(g) else 0f
     Row(
         Modifier
             .fillMaxWidth()
+            .background(p.member(dose.member.color).copy(alpha = 0.22f * glowAlpha))
             .heightIn(min = 72.dp)
             .clickable(role = Role.Checkbox, onClick = clickToggle)
             .semantics(mergeDescendants = true) {
@@ -309,6 +381,25 @@ private fun DoseRow(dose: Dose, onToggle: () -> Unit) {
             )
             val sub = listOf(dose.med.amount, dose.med.memo).filter { it.isNotBlank() }.joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = p.ink3)
+            val who = if (showChecker && dose.taken) checkerLabel(dose, checker) else null
+            if (who != null && checker != null) {
+                // 다른 가족이 체크한 순간에는 이름표가 살짝 밀려 들어온다
+                val slide = if (g in 0f..1f) 1f - easeOutCubic((g / 0.4f).coerceAtMost(1f)) else 0f
+                Row(
+                    Modifier
+                        .padding(top = 4.dp)
+                        .graphicsLayer { translationX = -24.dp.toPx() * slide; alpha = 1f - slide },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Avatar(checker, 18.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        who,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (checker.id != dose.member.id) p.member(checker.color) else p.ink3,
+                    )
+                }
+            }
         }
         CheckButton(dose.taken, p.member(dose.member.color), clickToggle)
     }

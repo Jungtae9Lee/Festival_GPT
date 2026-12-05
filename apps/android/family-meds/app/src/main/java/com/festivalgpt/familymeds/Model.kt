@@ -70,6 +70,8 @@ data class Settings(
     val slotMinutes: Map<Slot, Int> = emptyMap(),
     val bigText: Boolean = false,
     val reminders: Boolean = true,
+    /** 가족 공유 중일 때: 이 휴대폰에서는 '나'로 정한 사람 것만 알림. (기기마다 따로) */
+    val remindMineOnly: Boolean = false,
 ) {
     fun slotMinute(s: Slot): Int = slotMinutes[s] ?: s.defaultMinute
 }
@@ -79,7 +81,28 @@ data class AppData(
     val meds: List<Med> = emptyList(),
     /** 먹음 기록: [Schedule.intakeKey] → 체크한 시각(ms) */
     val intakes: Map<String, Long> = emptyMap(),
+    /** 누가 체크했는지: [Schedule.intakeKey] → 체크한 사람(구성원 id). 모르면 항목 없음. */
+    val checkedBy: Map<String, String> = emptyMap(),
     val settings: Settings = Settings(),
+    /** 가족 공유(Firestore) 연결 정보. null이면 이 휴대폰 안에서만 쓰는 로컬 모드. */
+    val family: FamilyLink? = null,
+) {
+    /** 이 휴대폰을 쓰는 사람(가족 공유 중에만 의미가 있음) */
+    val me: Member? get() = family?.meId?.let { id -> members.firstOrNull { it.id == id } }
+
+    /** 알림 대상: '내 것만 알림'이면 나만 남긴다. */
+    fun forReminders(): AppData {
+        val my = me
+        return if (family != null && settings.remindMineOnly && my != null) copy(members = listOf(my)) else this
+    }
+}
+
+/** 이 휴대폰이 참여한 가족. 기기마다 따로 저장되고 Firestore에는 올라가지 않는다. */
+data class FamilyLink(
+    val familyId: String,
+    /** 이 휴대폰 주인이 가족 중 누구인지(구성원 id). 아직 안 골랐으면 null. */
+    val meId: String? = null,
+    val name: String = "",
 )
 
 /** 특정 날의 복용 한 번 */
@@ -90,6 +113,8 @@ data class Dose(
     val minute: Int,
     val key: String,
     val takenAt: Long?,
+    /** 체크한 사람의 구성원 id (모르면 null) */
+    val takenBy: String? = null,
 ) {
     val taken: Boolean get() = takenAt != null
 }
@@ -112,7 +137,7 @@ object Schedule {
             data.meds.filter { it.memberId == m.id && it.activeOn(date) }.forEach { med ->
                 med.times.distinctBy { it.key }.forEach { t ->
                     val k = intakeKey(date, med.id, t)
-                    list += Dose(m, med, t, t.minuteOf(data.settings), k, data.intakes[k])
+                    list += Dose(m, med, t, t.minuteOf(data.settings), k, data.intakes[k], data.intakes[k]?.let { data.checkedBy[k] })
                 }
             }
             list.sortWith(compareBy({ it.minute }, { it.med.name }))
@@ -176,12 +201,27 @@ object Schedule {
     fun dueAt(data: AppData, date: LocalDate, minute: Int): Map<Member, List<Dose>> =
         dosesOn(data, date).filter { it.minute == minute && !it.taken }.groupBy { it.member }
 
-    fun markTaken(data: AppData, keys: Collection<String>, at: Long): AppData =
-        data.copy(intakes = data.intakes + keys.associateWith { at })
+    /** [by]: 체크한 사람(구성원 id). null이면 '누가'를 남기지 않는다. 이미 먹음인 것은 그대로 둔다. */
+    fun markTaken(data: AppData, keys: Collection<String>, at: Long, by: String? = null): AppData {
+        val fresh = keys.filter { it !in data.intakes }
+        return data.copy(
+            intakes = data.intakes + fresh.associateWith { at },
+            checkedBy = if (by == null) data.checkedBy else data.checkedBy + fresh.associateWith { by },
+        )
+    }
 
-    fun toggle(data: AppData, key: String, at: Long): AppData =
-        if (data.intakes.containsKey(key)) data.copy(intakes = data.intakes - key)
-        else data.copy(intakes = data.intakes + (key to at))
+    fun toggle(data: AppData, key: String, at: Long, by: String? = null): AppData =
+        if (data.intakes.containsKey(key)) data.copy(intakes = data.intakes - key, checkedBy = data.checkedBy - key)
+        else markTaken(data, listOf(key), at, by)
+
+    /** intakeKey → (epochDay, medId, DoseTime 키). 잘못된 키면 null. */
+    fun parseKey(key: String): Triple<Long, String, String>? {
+        val parts = key.split('|')
+        if (parts.size != 3) return null
+        val day = parts[0].toLongOrNull() ?: return null
+        if (parts[1].isEmpty() || DoseTime.parse(parts[2]) == null) return null
+        return Triple(day, parts[1], parts[2])
+    }
 }
 
 fun formatClock(minute: Int): String {

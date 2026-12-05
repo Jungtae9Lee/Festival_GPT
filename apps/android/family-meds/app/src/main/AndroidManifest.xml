@@ -9,6 +9,9 @@
     <!-- 휴대폰을 껐다 켜도 알림이 유지되도록 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 가족 공유(Firebase). google-services.json이 없는 빌드에서는 쓰지 않는다 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- androidx.core가 자동으로 넣는 내부 서명 권한 제거 -->
     <uses-permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -18,6 +21,7 @@
         tools:node="remove" />
 
     <application
+        android:name=".FamilyMedsApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"

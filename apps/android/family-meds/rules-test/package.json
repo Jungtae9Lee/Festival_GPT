@@ -1,0 +1,14 @@
+{
+  "name": "family-meds-rules-test",
+  "private": true,
+  "type": "module",
+  "description": "우리집 약챙김 Firestore 보안 규칙 테스트 (Firebase 에뮬레이터)",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-familymeds --config ../firebase.json \"node --test rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.3.0",
+    "firebase-tools": "15.36.0"
+  }
+}

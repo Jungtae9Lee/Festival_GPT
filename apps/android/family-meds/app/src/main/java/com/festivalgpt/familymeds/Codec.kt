@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** 앱 데이터를 JSON 한 덩어리로 저장한다. 버전 필드로 나중에 구조가 바뀌어도 읽을 수 있게 한다. */
 object Codec {
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encode(d: AppData): String {
         val o = JSONObject()
@@ -27,9 +27,17 @@ object Codec {
             }
         })
         o.put("intakes", JSONObject().apply { d.intakes.forEach { (k, v) -> put(k, v) } })
+        o.put("checkedBy", JSONObject().apply { d.checkedBy.forEach { (k, v) -> put(k, v) } })
+        d.family?.let { f ->
+            o.put("family", JSONObject().apply {
+                put("id", f.familyId); put("name", f.name)
+                if (f.meId != null) put("me", f.meId)
+            })
+        }
         o.put("settings", JSONObject().apply {
             put("bigText", d.settings.bigText)
             put("reminders", d.settings.reminders)
+            put("mineOnly", d.settings.remindMineOnly)
             put("slots", JSONObject().apply { d.settings.slotMinutes.forEach { (s, v) -> put(s.name, v) } })
         })
         return o.toString()
@@ -66,8 +74,16 @@ object Codec {
             slotMinutes = slots,
             bigText = s?.optBoolean("bigText", false) ?: false,
             reminders = s?.optBoolean("reminders", true) ?: true,
+            remindMineOnly = s?.optBoolean("mineOnly", false) ?: false,
         )
-        return AppData(members, meds, intakes, settings)
+        val checkedBy = HashMap<String, String>()
+        o.optJSONObject("checkedBy")?.let { c -> c.keys().forEach { k -> if (k in intakes) checkedBy[k] = c.optString(k) } }
+        val family = o.optJSONObject("family")?.let { f ->
+            f.optString("id").takeIf { it.isNotBlank() }?.let { id ->
+                FamilyLink(id, if (f.has("me")) f.getString("me") else null, f.optString("name"))
+            }
+        }
+        return AppData(members, meds, intakes, checkedBy, settings, family)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

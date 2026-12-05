@@ -47,7 +47,8 @@ object Reminders {
 
     fun notificationsEnabled(ctx: Context): Boolean = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
 
-    fun reschedule(ctx: Context, data: AppData) {
+    fun reschedule(ctx: Context, all: AppData) {
+        val data = all.forReminders()
         val am = ctx.getSystemService(AlarmManager::class.java)
         val base = Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_FIRE)
         PendingIntent.getBroadcast(ctx, 0, base, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
@@ -78,7 +79,7 @@ object Reminders {
         ensureChannel(ctx)
         val nm = NotificationManagerCompat.from(ctx)
         val day = date.toEpochDay()
-        Schedule.dueAt(data, date, minute).forEach { (member, doses) ->
+        Schedule.dueAt(data.forReminders(), date, minute).forEach { (member, doses) ->
             val id = notificationId(day, member.id, minute)
             val slotName = doses.first().time.slot?.label
             val title = if (slotName != null) "${member.name} · $slotName 챙길 시간" else "${member.name} · ${formatClock(minute)} 챙길 시간"
@@ -141,6 +142,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val day = intent.getLongExtra(Reminders.EXTRA_DAY, LocalDate.now().toEpochDay())
         val minute = intent.getIntExtra(Reminders.EXTRA_MINUTE, -1)
         runAsync {
+            // 가족 공유 중이면 다른 가족이 이미 체크했는지 서버에서 잠깐 확인(안 되면 기기 데이터로)
+            runCatching { Cloud.refreshDay(ctx, day) }
             val data = Repo.current(ctx)
             if (minute >= 0 && data.settings.reminders) Reminders.post(ctx, data, LocalDate.ofEpochDay(day), minute)
             Reminders.reschedule(ctx, data)
@@ -162,7 +165,7 @@ class TakenReceiver : BroadcastReceiver() {
             Repo.update(ctx) { data ->
                 val keys = Schedule.dosesOn(data, LocalDate.ofEpochDay(day), member)
                     .filter { it.minute == minute && !it.taken }.map { it.key }
-                Schedule.markTaken(data, keys, System.currentTimeMillis())
+                Schedule.markTaken(data, keys, System.currentTimeMillis(), data.family?.meId)
             }
         }
     }

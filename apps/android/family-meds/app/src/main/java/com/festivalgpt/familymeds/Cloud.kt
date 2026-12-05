@@ -1,0 +1,397 @@
+package com.festivalgpt.familymeds
+
+import android.content.Context
+import android.util.Log
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.time.LocalDate
+import java.util.Date
+
+/**
+ * Firebase(익명 로그인 + Firestore) 연결. google-services.json이 없는 빌드에서는 [available]이 false이고
+ * 앱은 v0.1처럼 기기 안에서만 동작한다.
+ *
+ * 동기화 방식: 화면·알림은 언제나 기기 안 저장소([Repo])를 읽는다.
+ * - 기기에서 바꾸면 [Repo.update]가 바뀐 부분([FamilySchema.diff])만 Firestore에 쓴다.
+ *   Firestore 오프라인 캐시가 쓰기를 보관했다가 연결되면 보낸다.
+ * - Firestore 실시간 리스너가 받은 가족 상태를 [FamilySchema.merge]로 기기 저장소에 합친다.
+ * - 같은 복용을 두 사람이 동시에 체크하면 같은 문서 id라 한 건으로 모이고, 보안 규칙이 덮어쓰기를 막아
+ *   먼저 체크한 사람이 남는다(늦은 쪽 쓰기는 거절되고 화면은 원격 상태로 맞춰짐).
+ */
+object Cloud {
+    private const val TAG = "FamilyCloud"
+    private const val EMULATOR_PROJECT = "demo-familymeds"
+
+    enum class Status { LOCAL, CONNECTING, LIVE, OFFLINE, ERROR }
+
+    @Volatile
+    var available: Boolean = false
+        private set
+
+    /** 에뮬레이터(Firebase Local Emulator Suite)에 붙은 디버그 빌드인지 */
+    @Volatile
+    var emulator: Boolean = false
+        private set
+
+    private val _status = MutableStateFlow(Status.LOCAL)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Application.onCreate에서 한 번. */
+    fun init(ctx: Context) {
+        try {
+            val host = BuildConfig.FIREBASE_EMULATOR_HOST
+            val existing = FirebaseApp.getApps(ctx)
+            val app = when {
+                existing.isNotEmpty() -> existing.first()
+                host.isNotEmpty() -> FirebaseApp.initializeApp(
+                    ctx,
+                    FirebaseOptions.Builder()
+                        .setProjectId(EMULATOR_PROJECT)
+                        .setApplicationId("1:000000000000:android:0000000000000000")
+                        .setApiKey("demo-api-key-emulator-only")
+                        .build(),
+                )
+                else -> FirebaseApp.initializeApp(ctx) // google-services.json이 없으면 null
+            }
+            if (app == null) {
+                Log.i(TAG, "Firebase 설정 없음 → 로컬 전용 모드")
+                return
+            }
+            if (host.isNotEmpty()) {
+                FirebaseFirestore.getInstance().useEmulator(host, 8080)
+                FirebaseAuth.getInstance().useEmulator(host, 9099)
+                emulator = true
+            }
+            available = true
+        } catch (e: Exception) {
+            Log.w(TAG, "Firebase 초기화 실패 → 로컬 전용 모드", e)
+            available = false
+        }
+    }
+
+    private fun db() = FirebaseFirestore.getInstance()
+    private fun auth() = FirebaseAuth.getInstance()
+    private fun fam(fid: String) = db().collection(FamilySchema.FAMILIES).document(fid)
+
+    fun currentUid(): String? = if (available) auth().currentUser?.uid else null
+
+    /** 익명 로그인. 한 번 로그인하면 앱을 지우기 전까지 같은 uid가 유지된다. */
+    suspend fun uid(): String {
+        auth().currentUser?.let { return it.uid }
+        return withTimeout(15_000) { auth().signInAnonymously().await() }.user!!.uid
+    }
+
+    // ---------- 가족 만들기 / 초대 / 참여 / 나가기 ----------
+
+    /** 가족을 만들고 기기 안 데이터를 올린다(마이그레이션). 인터넷이 필요하다. */
+    suspend fun createFamily(ctx: Context, name: String, meId: String?): String {
+        val uid = uid()
+        val data = Repo.current(ctx)
+        val ref = db().collection(FamilySchema.FAMILIES).document()
+        val b = db().batch()
+        b.set(
+            ref, mapOf(
+                "name" to name.take(30),
+                "createdBy" to uid,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "schema" to FamilySchema.VERSION.toLong(),
+                "slotMinutes" to FamilySchema.slotsDoc(data.settings),
+            )
+        )
+        b.set(ref.collection(FamilySchema.USERS).document(uid), mapOf("meId" to meId, "joinedAt" to FieldValue.serverTimestamp(), "code" to ""))
+        withTimeout(20_000) { b.commit().await() }
+        // v0.1 기기 데이터 → Firestore (구성원·약·복용 기록 전부)
+        FamilySchema.migration(data, uid).chunked(FamilySchema.BATCH).forEach { chunk ->
+            val batch = db().batch()
+            chunk.forEach { op -> applyTo(batch, ref, op) }
+            withTimeout(30_000) { batch.commit().await() }
+        }
+        Repo.store(ctx).updateData { it.copy(family = FamilyLink(ref.id, meId, name)) }
+        startListening(ctx, ref.id)
+        return ref.id
+    }
+
+    data class Invite(val code: String, val expiresAt: Long)
+
+    suspend fun createInvite(fid: String): Invite {
+        val uid = uid()
+        var last: Exception? = null
+        repeat(5) {
+            val code = InviteCode.generate()
+            val exp = System.currentTimeMillis() + InviteCode.TTL_MINUTES * 60_000
+            try {
+                withTimeout(15_000) {
+                    db().collection(FamilySchema.INVITES).document(code).set(
+                        mapOf(
+                            "familyId" to fid,
+                            "createdBy" to uid,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "expiresAt" to Timestamp(Date(exp)),
+                            "uses" to 0L,
+                            "maxUses" to InviteCode.MAX_USES,
+                        )
+                    ).await()
+                }
+                return Invite(code, exp)
+            } catch (e: FirebaseFirestoreException) {
+                // 같은 코드가 이미 있으면 규칙이 덮어쓰기를 막는다 → 다른 코드로 다시
+                last = e
+                if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            }
+        }
+        throw last ?: IllegalStateException("초대 코드를 만들지 못했어요")
+    }
+
+    enum class JoinResult(val message: String) {
+        JOINED(""),
+        BAD_FORMAT("코드는 6자리예요. 숫자 2~9와 영문 대문자로 되어 있어요."),
+        NOT_FOUND("그런 초대 코드가 없어요. 다시 확인해 주세요."),
+        EXPIRED("코드가 만료됐어요. 가족에게 새 코드를 받아 주세요."),
+        FULL("이 코드로 참여할 수 있는 수를 넘었어요. 새 코드를 받아 주세요."),
+        TOO_MANY("코드를 너무 여러 번 넣었어요. 한 시간 뒤에 다시 해 주세요."),
+    }
+
+    /** 초대 코드로 가족에 참여한다. 성공하면 기기 데이터는 백업 파일로 남기고 가족 데이터로 바꾼다. */
+    suspend fun join(ctx: Context, input: String): JoinResult {
+        val code = InviteCode.normalize(input) ?: return JoinResult.BAD_FORMAT
+        val uid = uid()
+        // 1) 시도 횟수 기록(보안 규칙이 이 기록이 있어야 초대 코드 문서를 읽게 해 줌)
+        val attRef = db().collection(FamilySchema.ATTEMPTS).document(uid)
+        val att = withTimeout(15_000) { attRef.get(Source.SERVER).await() }
+        val prevAt = att.getTimestamp("at")?.toDate()?.time ?: 0L
+        val prevCount = att.getLong("count") ?: 0L
+        val reset = !att.exists() || System.currentTimeMillis() - prevAt > 60 * 60_000L
+        if (!reset && prevCount >= InviteCode.MAX_ATTEMPTS) return JoinResult.TOO_MANY
+        try {
+            withTimeout(15_000) {
+                attRef.set(mapOf("code" to code, "count" to if (reset) 1L else prevCount + 1, "at" to FieldValue.serverTimestamp())).await()
+            }
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return JoinResult.TOO_MANY
+            throw e
+        }
+        // 2) 초대 코드 확인
+        val inv = withTimeout(15_000) { db().collection(FamilySchema.INVITES).document(code).get(Source.SERVER).await() }
+        if (!inv.exists()) return JoinResult.NOT_FOUND
+        val fid = inv.getString("familyId") ?: return JoinResult.NOT_FOUND
+        val exp = inv.getTimestamp("expiresAt")?.toDate()?.time ?: 0L
+        if (exp < System.currentTimeMillis()) return JoinResult.EXPIRED
+        val uses = inv.getLong("uses") ?: 0L
+        if (uses >= (inv.getLong("maxUses") ?: InviteCode.MAX_USES)) return JoinResult.FULL
+        // 3) 참여: 내 users 문서 + 코드 사용 횟수 +1 (한 묶음, 규칙이 함께 검사)
+        val b = db().batch()
+        b.set(fam(fid).collection(FamilySchema.USERS).document(uid), mapOf("meId" to null, "joinedAt" to FieldValue.serverTimestamp(), "code" to code))
+        b.update(inv.reference, "uses", uses + 1)
+        try {
+            withTimeout(20_000) { b.commit().await() }
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) return JoinResult.EXPIRED
+            throw e
+        }
+        // 4) 기기 데이터 백업 후 가족 데이터로
+        val name = runCatching { withTimeout(10_000) { fam(fid).get(Source.SERVER).await() }.getString("name") }.getOrNull() ?: ""
+        val before = Repo.current(ctx)
+        if (before.members.isNotEmpty()) backupFile(ctx).writeText(Codec.encode(before.copy(family = null)))
+        Repo.store(ctx).updateData {
+            AppData(settings = it.settings.copy(slotMinutes = emptyMap(), remindMineOnly = true), family = FamilyLink(fid, null, name))
+        }
+        loadOlderHistory(ctx, fid)
+        startListening(ctx, fid)
+        return JoinResult.JOINED
+    }
+
+    fun backupFile(ctx: Context): File = File(ctx.filesDir, "local_backup_before_family.json")
+
+    /** 듣는 범위보다 오래된 기록을 한 번만 받아 온다(새로 참여한 휴대폰의 기록 화면용). */
+    private suspend fun loadOlderHistory(ctx: Context, fid: String) {
+        val start = FamilySchema.windowStart(LocalDate.now().toEpochDay())
+        val snap = runCatching {
+            withTimeout(20_000) { fam(fid).collection(FamilySchema.LOGS).whereLessThan("day", start).get().await() }
+        }.getOrNull() ?: return
+        val logs = snap.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
+        if (logs.isEmpty()) return
+        Repo.store(ctx).updateData { d ->
+            if (d.family?.familyId != fid) d
+            else d.copy(
+                intakes = d.intakes + logs.associate { it.first to it.second },
+                checkedBy = d.checkedBy + logs.mapNotNull { l -> l.third?.let { l.first to it } },
+            )
+        }
+    }
+
+    /** 이 휴대폰이 가족 중 누구인지 정한다. */
+    suspend fun setMe(ctx: Context, meId: String?) {
+        val d = Repo.store(ctx).updateData { it.copy(family = it.family?.copy(meId = meId)) }
+        val fid = d.family?.familyId ?: return
+        runCatching { fam(fid).collection(FamilySchema.USERS).document(uid()).update("meId", meId) }
+    }
+
+    /** 이 휴대폰만 가족 공유를 끈다. 지금까지 받은 가족 데이터는 기기 안에 남는다. */
+    suspend fun leave(ctx: Context) {
+        val fid = Repo.current(ctx).family?.familyId
+        stopListening()
+        if (fid != null) {
+            runCatching { withTimeoutOrNull(8_000) { fam(fid).collection(FamilySchema.USERS).document(uid()).delete().await() } }
+        }
+        Repo.store(ctx).updateData { it.copy(family = null) }
+        _status.value = Status.LOCAL
+        _error.value = null
+    }
+
+    // ---------- 실시간 듣기 ----------
+
+    private val regs = ArrayList<ListenerRegistration>()
+    private var listening: Pair<String, Long>? = null
+
+    private class Acc {
+        var remote = FamilySchema.Remote()
+        val got = BooleanArray(4)
+        val cached = BooleanArray(4) { true }
+    }
+
+    /** 가족 데이터 듣기 시작(이미 같은 가족·같은 날 범위로 듣고 있으면 그대로). */
+    @Synchronized
+    fun startListening(ctx: Context, fid: String) {
+        if (!available) return
+        val start = FamilySchema.windowStart(LocalDate.now().toEpochDay())
+        if (listening == fid to start) return
+        stopListening()
+        listening = fid to start
+        _status.value = Status.CONNECTING
+        val app = ctx.applicationContext
+        val acc = Acc().also { it.remote = it.remote.copy(windowStart = start) }
+        val ref = fam(fid)
+
+        fun onError(e: FirebaseFirestoreException) {
+            Log.w(TAG, "listen error", e)
+            _status.value = Status.ERROR
+            _error.value = if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
+                "이 가족 데이터를 볼 권한이 없어요. 가족에서 빠졌을 수 있어요."
+            else "가족 데이터를 받지 못했어요 (${e.code})"
+        }
+
+        fun publish(i: Int, fromCache: Boolean) {
+            acc.got[i] = true
+            acc.cached[i] = fromCache
+            if (!acc.got.all { it }) return
+            _status.value = if (acc.cached.any { it }) Status.OFFLINE else Status.LIVE
+            _error.value = null
+            val remote = acc.remote
+            scope.launch {
+                val d = Repo.store(app).updateData { cur ->
+                    if (cur.family?.familyId != fid) cur else FamilySchema.merge(cur, remote)
+                }
+                Reminders.reschedule(app, d)
+            }
+        }
+
+        regs += ref.addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
+            if (e != null) return@addSnapshotListener onError(e)
+            if (s == null) return@addSnapshotListener
+            acc.remote = acc.remote.copy(name = s.getString("name") ?: "", slotMinutes = FamilySchema.slotsFrom(s.get("slotMinutes")))
+            publish(0, s.metadata.isFromCache)
+        }
+        regs += ref.collection(FamilySchema.PEOPLE).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
+            if (e != null) return@addSnapshotListener onError(e)
+            if (s == null) return@addSnapshotListener
+            acc.remote = acc.remote.copy(people = s.documents.map { FamilySchema.personFrom(it.id, it.data.orEmpty()) })
+            publish(1, s.metadata.isFromCache)
+        }
+        regs += ref.collection(FamilySchema.MEDS).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
+            if (e != null) return@addSnapshotListener onError(e)
+            if (s == null) return@addSnapshotListener
+            acc.remote = acc.remote.copy(meds = s.documents.mapNotNull { FamilySchema.medFrom(it.id, it.data.orEmpty()) })
+            publish(2, s.metadata.isFromCache)
+        }
+        regs += ref.collection(FamilySchema.LOGS).whereGreaterThanOrEqualTo("day", start)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
+                if (e != null) return@addSnapshotListener onError(e)
+                if (s == null) return@addSnapshotListener
+                acc.remote = acc.remote.copy(
+                    logs = s.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
+                        .associate { it.first to (it.second to it.third) }
+                )
+                publish(3, s.metadata.isFromCache)
+            }
+    }
+
+    @Synchronized
+    fun stopListening() {
+        regs.forEach { it.remove() }
+        regs.clear()
+        listening = null
+    }
+
+    /**
+     * 알림을 띄우기 직전, 그 날 기록만 서버에서 빠르게 다시 받아 온다(다른 가족이 이미 체크했으면 알림을 안 띄우려고).
+     * 연결이 안 되면 기기에 있는 것으로 그냥 진행.
+     */
+    suspend fun refreshDay(ctx: Context, day: Long) {
+        if (!available) return
+        val fid = Repo.current(ctx).family?.familyId ?: return
+        val snap = withTimeoutOrNull(4_000) {
+            runCatching { fam(fid).collection(FamilySchema.LOGS).whereEqualTo("day", day).get(Source.SERVER).await() }.getOrNull()
+        } ?: return
+        val logs = snap.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
+        Repo.store(ctx).updateData { d -> if (d.family?.familyId != fid) d else FamilySchema.mergeDay(d, day, logs) }
+    }
+
+    // ---------- 쓰기 ----------
+
+    /** 바뀐 부분을 Firestore에 쓴다. 오프라인이면 Firestore가 보관했다가 연결되면 보낸다. */
+    fun push(fid: String, ops: List<FamilySchema.Op>) {
+        if (!available || ops.isEmpty()) return
+        val ref = fam(fid)
+        // 기록 만들기는 하나씩: 다른 가족이 먼저 체크해 거절돼도 다른 쓰기에 영향이 없게
+        ops.forEach { op ->
+            val task = when (op) {
+                is FamilySchema.Op.Put -> ref.collection(op.collection).document(op.id).set(op.data)
+                is FamilySchema.Op.Create -> ref.collection(op.collection).document(op.id).set(op.data)
+                is FamilySchema.Op.Delete -> ref.collection(op.collection).document(op.id).delete()
+                is FamilySchema.Op.UpdateFamily -> ref.update(op.fields)
+            }
+            task.addOnFailureListener { e ->
+                if (op is FamilySchema.Op.Create && (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    Log.i(TAG, "이미 다른 가족이 체크함: ${op.id}")
+                } else {
+                    Log.w(TAG, "쓰기 실패 $op", e)
+                    _error.value = "변경 내용을 저장하지 못했어요"
+                }
+            }
+        }
+    }
+
+    private fun applyTo(batch: com.google.firebase.firestore.WriteBatch, ref: DocumentReference, op: FamilySchema.Op) {
+        when (op) {
+            is FamilySchema.Op.Put -> batch.set(ref.collection(op.collection).document(op.id), op.data)
+            is FamilySchema.Op.Create -> batch.set(ref.collection(op.collection).document(op.id), op.data)
+            is FamilySchema.Op.Delete -> batch.delete(ref.collection(op.collection).document(op.id))
+            is FamilySchema.Op.UpdateFamily -> batch.update(ref, op.fields)
+        }
+    }
+}

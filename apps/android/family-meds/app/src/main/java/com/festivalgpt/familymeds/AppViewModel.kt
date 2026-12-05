@@ -34,12 +34,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { Reminders.reschedule(ctx, Repo.current(ctx)) }
+        ensureListening()
     }
 
     fun refreshToday() {
         val now = LocalDate.now()
-        if (now != _today.value) _today.value = now
+        if (now != _today.value) {
+            _today.value = now
+            ensureListening() // 듣는 기록 범위를 새 날짜로
+        }
     }
+
+    // ---------- 가족 공유 ----------
+
+    val cloudAvailable: Boolean get() = Cloud.available
+    val cloudStatus: StateFlow<Cloud.Status> = Cloud.status
+    val cloudError: StateFlow<String?> = Cloud.error
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    fun ensureListening() {
+        viewModelScope.launch {
+            Repo.current(ctx).family?.let { Cloud.startListening(ctx, it.familyId) }
+        }
+    }
+
+    private fun cloudJob(onError: (String) -> Unit, block: suspend () -> Unit) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                onError("인터넷 연결을 확인해 주세요. 가족 공유를 시작할 때는 연결이 필요해요.")
+            } catch (e: Exception) {
+                android.util.Log.w("FamilyCloud", "cloud job", e)
+                onError("잠시 뒤 다시 해 주세요 (${e.javaClass.simpleName})")
+            } finally {
+                _busy.value = false
+            }
+        }
+    }
+
+    /** 가족 만들기: 기기 데이터를 Firestore로 옮기고 첫 초대 코드를 만든다. */
+    fun createFamily(name: String, meId: String?, onError: (String) -> Unit, onDone: (Cloud.Invite) -> Unit) =
+        cloudJob(onError) {
+            val fid = Cloud.createFamily(ctx, name, meId)
+            onDone(Cloud.createInvite(fid))
+        }
+
+    fun createInvite(onError: (String) -> Unit, onDone: (Cloud.Invite) -> Unit) = cloudJob(onError) {
+        val fid = Repo.current(ctx).family?.familyId ?: return@cloudJob
+        onDone(Cloud.createInvite(fid))
+    }
+
+    fun joinFamily(code: String, onError: (String) -> Unit, onDone: () -> Unit) = cloudJob(onError) {
+        val r = Cloud.join(ctx, code)
+        if (r == Cloud.JoinResult.JOINED) onDone() else onError(r.message)
+    }
+
+    fun setMe(id: String?) {
+        viewModelScope.launch { Cloud.setMe(ctx, id) }
+    }
+
+    fun leaveFamily() = cloudJob({}) { Cloud.leave(ctx) }
 
     private fun update(f: (AppData) -> AppData) {
         viewModelScope.launch { Repo.update(ctx, f) }
@@ -47,7 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle(dose: Dose, date: LocalDate) {
         val nowTaking = !dose.taken
-        update { Schedule.toggle(it, dose.key, System.currentTimeMillis()) }
+        update { Schedule.toggle(it, dose.key, System.currentTimeMillis(), it.family?.meId) }
         if (nowTaking) {
             // 이미 떠 있는 알림이 있고 그 시각 것을 다 먹었으면 치운다.
             viewModelScope.launch {

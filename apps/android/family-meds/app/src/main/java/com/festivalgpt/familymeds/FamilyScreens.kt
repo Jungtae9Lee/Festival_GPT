@@ -59,6 +59,7 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
             .verticalScroll(rememberScrollState())
     ) {
         ScreenTitle("가족", sub = "누가 무엇을 먹는지")
+        FamilyShareSection(vm, data)
         if (data.members.isEmpty()) {
             Text(
                 "아직 등록한 가족이 없어요. 나부터 추가해 보세요.",
@@ -100,7 +101,8 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
         )
         Spacer(Modifier.height(24.dp))
         Text(
-            "한 휴대폰에서 가족 모두의 약을 함께 관리해요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요.",
+            if (data.family != null) "가족 공유 중이라 여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요."
+            else "한 휴대폰에서 가족 모두의 약을 함께 관리해요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요.",
             style = MaterialTheme.typography.bodySmall, color = p.ink3,
             modifier = Modifier.padding(horizontal = ScreenPad),
         )
@@ -178,7 +180,7 @@ fun MemberPage(
 }
 
 @Composable
-private fun fieldColors() = pal().let { p ->
+internal fun fieldColors() = pal().let { p ->
     OutlinedTextFieldDefaults.colors(
         focusedBorderColor = p.accent, unfocusedBorderColor = p.rule, cursorColor = p.accent,
         focusedLabelColor = p.accent, unfocusedLabelColor = p.ink3,
