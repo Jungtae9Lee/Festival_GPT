@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** 앱 전용 선 아이콘 (24 격자, 1.8 두께). 아이콘 라이브러리 없이 필요한 것만 그린다. */
+/** 앱 전용 선 아이콘 (24 격자, 1.8 두께). 아이콘 라이브러리 없이 필요한 것만 그린다. [PersonAdd]만 Material Symbols. */
 object AppIcons {
     private fun line(name: String, d: String, width: Float = 1.8f) = ImageVector.Builder(
         name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
@@ -45,4 +45,21 @@ object AppIcons {
         "flame",
         "M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.3 3.6-8.3.9 1.6 1.8 2.5 2.9 2.9C12.4 6.8 13.4 4.4 15 3c.3 3.3 3.5 5.6 3.5 10.8 0 4.4-2.6 7.2-6.5 7.2z",
     )
+
+    /**
+     * 가족 추가: Google Material Symbols Rounded `person_add` (weight 400, fill 0, 24px) 원본 경로 그대로.
+     * https://github.com/google/material-design-icons · Apache License 2.0 (`licenses/MaterialSymbols-Apache-2.0.txt`).
+     * 원본 viewBox가 `0 -960 960 960`이라 그룹을 960만큼 내려 0~960 격자에 맞춘다.
+     */
+    val PersonAdd: ImageVector = ImageVector.Builder(
+        name = "person_add", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 960f, viewportHeight = 960f,
+    ).addGroup(translationY = 960f)
+        .addPath(
+            pathData = addPathNodes(
+                "M720-520h-80q-17 0-28.5-11.5T600-560q0-17 11.5-28.5T640-600h80v-80q0-17 11.5-28.5T760-720q17 0 28.5 11.5T800-680v80h80q17 0 28.5 11.5T920-560q0 17-11.5 28.5T880-520h-80v80q0 17-11.5 28.5T760-400q-17 0-28.5-11.5T720-440v-80Zm-360 40q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM40-240v-32q0-34 17.5-62.5T104-378q62-31 126-46.5T360-440q66 0 130 15.5T616-378q29 15 46.5 43.5T680-272v32q0 33-23.5 56.5T600-160H120q-33 0-56.5-23.5T40-240Zm80 0h480v-32q0-11-5.5-20T580-306q-54-27-109-40.5T360-360q-56 0-111 13.5T140-306q-9 5-14.5 14t-5.5 20v32Zm240-320q33 0 56.5-23.5T440-640q0-33-23.5-56.5T360-720q-33 0-56.5 23.5T280-640q0 33 23.5 56.5T360-560Zm0-80Zm0 400Z",
+            ),
+            fill = SolidColor(Color.Black),
+        )
+        .clearGroup()
+        .build()
 }

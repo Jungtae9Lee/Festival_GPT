@@ -134,7 +134,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "글꼴: Pretendard (SIL Open Font License 1.1)",
+                "글꼴: Pretendard (SIL Open Font License 1.1)\n가족 추가 아이콘: Google Material Symbols (Apache License 2.0)",
                 style = MaterialTheme.typography.bodySmall, color = p.ink3,
             )
             Spacer(Modifier.height(32.dp))

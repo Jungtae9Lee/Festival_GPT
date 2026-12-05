@@ -97,7 +97,7 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
             Modifier
                 .padding(horizontal = ScreenPad)
                 .fillMaxWidth(),
-            icon = AppIcons.Plus,
+            icon = AppIcons.PersonAdd,
         )
         Spacer(Modifier.height(24.dp))
         Text(

@@ -49,7 +49,7 @@
 
 - 따뜻한 종이색 바탕 + 먹색 글자 + **강조색 하나(짙은 초록 `#2F6B55`, 다크 `#86C9AD`)**: 주 버튼·선택·연속일·"다 챙겼어요".
 - 가족 색 6가지는 "누구 것인지" 표시(얼굴·체크·진행 막대)에만 쓰고 채도를 낮춤. 그라데이션·그림자 카드 없음, 구분은 1px 선과 여백.
-- 글꼴 Pretendard(Regular/SemiBold/Bold, SIL OFL 1.1, `licenses/Pretendard-OFL.txt`). 아이콘은 필요한 것만 직접 그린 선 아이콘(`Icons.kt`).
+- 글꼴 Pretendard(Regular/SemiBold/Bold, SIL OFL 1.1, `licenses/Pretendard-OFL.txt`). 아이콘은 필요한 것만 직접 그린 선 아이콘(`Icons.kt`). 가족 화면 "가족 추가" 버튼만 Google Material Symbols Rounded `person_add`(weight 400, fill 0) 원본 경로를 그대로 옮긴 벡터(Apache License 2.0, `licenses/MaterialSymbols-Apache-2.0.txt`).
 - 터치 영역: 체크 버튼 72dp(큰 글씨 84dp), 행 최소 72dp, 버튼 56dp. 라이트·다크 모드, 가로 화면에서는 가운데 640dp 폭.
 
 ## 기술 스택
