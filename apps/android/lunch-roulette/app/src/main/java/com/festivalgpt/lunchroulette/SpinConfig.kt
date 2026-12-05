@@ -1,6 +1,7 @@
 package com.festivalgpt.lunchroulette
 
 import androidx.compose.animation.core.Easing
+import androidx.compose.runtime.withFrameNanos
 
 /**
  * 룰렛 연출 속도·느낌을 한곳에서 조절하는 상수 모음.
@@ -34,6 +35,11 @@ object SpinConfig {
     /** 결과 순간 원판이 커졌다 돌아오는 배율과 시간(ms). */
     const val RESULT_PULSE_SCALE = 1.07f
     const val RESULT_PULSE_MS = 160
+
+    /** 바늘 튕김이 잦아드는 시간, 결과 후 원판이 제자리로 돌아오는 시간, 당첨 조각이 밝아지는 시간(ms). */
+    const val POINTER_SETTLE_MS = 260
+    const val RESULT_SETTLE_MS = 520
+    const val WINNER_GLOW_MS = 450
 }
 
 /**
@@ -56,3 +62,28 @@ class SpinEasing(
         }
     }
 }
+
+/**
+ * 시스템 애니메이션 배율과 무관하게 실제 경과 시간(프레임 타임스탬프)으로 진행률을 계산해
+ * [durationMs] 동안 매 프레임 [onFrame](0~1 진행률)을 호출한다.
+ *
+ * Compose의 tween/spring(Animatable.animateTo, animate*AsState)은 기기의
+ * '애니메이터 길이 배율'(개발자 옵션, 절전 모드, 접근성 '애니메이션 삭제')을 곱해 쓰기 때문에
+ * 배율이 0이면 즉시, 0.5면 절반 시간에 끝난다. 룰렛 회전은 연출 자체가 기능이므로
+ * withFrameNanos로 직접 시간을 재서 항상 같은 길이로 돈다.
+ */
+suspend fun runFrameAnimation(durationMs: Int, onFrame: (Float) -> Unit) {
+    val start = withFrameNanos { it }
+    onFrame(0f)
+    val total = durationMs * 1_000_000L
+    while (true) {
+        val now = withFrameNanos { it }
+        val t = ((now - start).toDouble() / total).toFloat().coerceIn(0f, 1f)
+        onFrame(t)
+        if (t >= 1f) break
+    }
+}
+
+/** 감쇠 진동 곡선: t=0에서 1, 시간이 갈수록 흔들리며 0으로 수렴한다(바늘 튕김·펄스 복귀용). */
+fun dampedWave(t: Float, cycles: Float = 1.5f, decay: Float = 5f): Float =
+    (Math.exp(-decay * t.toDouble()) * Math.cos(2 * Math.PI * cycles * t)).toFloat() * (1f - t)

@@ -1,7 +1,7 @@
 package com.festivalgpt.lunchroulette
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -71,7 +71,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import kotlin.random.Random
@@ -92,10 +94,11 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
     var restAngle by rememberSaveable { mutableFloatStateOf(0f) }
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingEnd by rememberSaveable { mutableFloatStateOf(0f) }
-    val rotation = remember { Animatable(restAngle) }
-    val pointerKick = remember { Animatable(0f) }
-    val wheelScale = remember { Animatable(1f) }
-    val winnerGlow = remember { Animatable(0f) }
+    // 회전 관련 값은 Animatable 대신 일반 상태로 두고 프레임 시간으로 직접 갱신한다(시스템 애니메이션 배율 무시).
+    var rotation by remember { mutableFloatStateOf(restAngle) }
+    var pointerKick by remember { mutableFloatStateOf(0f) }
+    var wheelScale by remember { mutableFloatStateOf(1f) }
+    var winnerGlow by remember { mutableFloatStateOf(0f) }
     var spinning by remember { mutableStateOf(false) }
     var result by rememberSaveable { mutableStateOf<String?>(null) }
     var passing by remember { mutableStateOf<String?>(null) }
@@ -106,13 +109,13 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
     LaunchedEffect(Unit) {
         val p = pending
         if (p != null && !spinning) {
-            rotation.snapTo(pendingEnd.mod360())
-            restAngle = rotation.value
+            rotation = pendingEnd.mod360()
+            restAngle = rotation
             result = p
             pending = null
-            winnerGlow.snapTo(1f)
+            winnerGlow = 1f
         } else if (result != null) {
-            winnerGlow.snapTo(1f)
+            winnerGlow = 1f
         }
     }
 
@@ -133,7 +136,7 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
         val within = SpinConfig.STOP_MIN_WITHIN +
             Random.nextFloat() * (SpinConfig.STOP_MAX_WITHIN - SpinConfig.STOP_MIN_WITHIN)
         val desired = (-(target + within) * sweep).mod360()
-        val current = rotation.value
+        val current = rotation
         val turns = Random.nextInt(SpinConfig.MIN_TURNS, SpinConfig.MAX_TURNS)
         val end = current - current.mod360() + 360f * turns + desired
         spinning = true
@@ -142,19 +145,28 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
         pendingEnd = end
         scope.launch {
             try {
-                winnerGlow.snapTo(0f)
+                winnerGlow = 0f
                 var lastIndex = pointerIndex(current, snapshot.size)
                 var lastTick = 0L
                 passing = snapshot[lastIndex]
-                rotation.animateTo(end, tween(SpinConfig.DURATION_MS, easing = SpinEasing())) {
+                var kickJob: Job? = null
+                val easing = SpinEasing()
+                val distance = end - current
+                // 시스템 애니메이션 배율(0·0.5 등)에 영향받지 않도록 프레임 시간으로 직접 진행한다.
+                runFrameAnimation(SpinConfig.DURATION_MS) { t ->
+                    val value = current + distance * easing.transform(t)
+                    rotation = value
                     val idx = pointerIndex(value, snapshot.size)
                     if (idx != lastIndex) {
                         lastIndex = idx
                         passing = snapshot[idx]
                         // 칸이 바늘을 지나갈 때: 바늘 튕김 + 가벼운 진동(너무 촘촘하면 생략).
-                        scope.launch {
-                            pointerKick.snapTo(-SpinConfig.POINTER_KICK_DEGREES)
-                            pointerKick.animateTo(0f, spring(dampingRatio = 0.35f, stiffness = 900f))
+                        kickJob?.cancel()
+                        kickJob = scope.launch {
+                            runFrameAnimation(SpinConfig.POINTER_SETTLE_MS) { k ->
+                                pointerKick = -SpinConfig.POINTER_KICK_DEGREES * dampedWave(k)
+                            }
+                            pointerKick = 0f
                         }
                         val now = System.currentTimeMillis()
                         if (SpinConfig.HAPTIC_TICKS && now - lastTick >= SpinConfig.TICK_MIN_INTERVAL_MS) {
@@ -163,8 +175,8 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
                         }
                     }
                 }
-                rotation.snapTo(end.mod360())
-                restAngle = rotation.value
+                rotation = end.mod360()
+                restAngle = rotation
                 result = snapshot[target]
                 pending = null
                 // 결과 순간 강조: 묵직한 진동 + 원판 펄스 + 당첨 조각 빛내기.
@@ -172,22 +184,30 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
                     if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM
                     else HapticFeedbackConstants.LONG_PRESS,
                 )
-                launch { winnerGlow.animateTo(1f, tween(450)) }
-                wheelScale.animateTo(SpinConfig.RESULT_PULSE_SCALE, tween(SpinConfig.RESULT_PULSE_MS))
-                wheelScale.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 300f))
+                launch {
+                    runFrameAnimation(SpinConfig.WINNER_GLOW_MS) { g -> winnerGlow = FastOutSlowInEasing.transform(g) }
+                }
+                val peak = SpinConfig.RESULT_PULSE_SCALE - 1f
+                runFrameAnimation(SpinConfig.RESULT_PULSE_MS) { p ->
+                    wheelScale = 1f + peak * FastOutSlowInEasing.transform(p)
+                }
+                runFrameAnimation(SpinConfig.RESULT_SETTLE_MS) { p ->
+                    wheelScale = 1f + peak * dampedWave(p, cycles = 1.2f, decay = 4f)
+                }
+                wheelScale = 1f
             } finally {
                 spinning = false
                 passing = null
-                restAngle = rotation.value
+                restAngle = rotation
             }
         }
     }
     val wheelState = WheelVisuals(
-        rotation = { rotation.value },
-        pointerKick = { pointerKick.value },
-        scale = { wheelScale.value },
+        rotation = { rotation },
+        pointerKick = { pointerKick },
+        scale = { wheelScale },
         winnerIndex = result?.let { menus.indexOf(it) }?.takeIf { it >= 0 } ?: -1,
-        winnerGlow = { winnerGlow.value },
+        winnerGlow = { winnerGlow },
         spinning = spinning,
     )
 
@@ -195,6 +215,7 @@ fun LunchRouletteScreen(vm: MenuViewModel = viewModel()) {
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("오늘 뭐 먹지", fontWeight = FontWeight.Bold) },
+                actions = { VersionLabel() },
             )
         },
     ) { padding ->
@@ -443,4 +464,19 @@ private fun MenuChip(
             }
         }
     }
+}
+
+/** 설치된 앱 버전 표시(예: v0.3). 폰에 예전 버전이 남아 있는지 한눈에 확인하는 용도. */
+@Composable
+private fun VersionLabel() {
+    val context = LocalContext.current
+    val name = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+    }
+    Text(
+        "v${name ?: "?"}",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(end = 16.dp),
+    )
 }
