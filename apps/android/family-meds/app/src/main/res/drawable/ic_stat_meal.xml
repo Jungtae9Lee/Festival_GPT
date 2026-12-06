@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림 작은 아이콘: 런처 단색 레이어(ic_launcher_monochrome)의 가운데 72 격자 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="72" android:viewportHeight="72">
+  <group android:translateX="-18" android:translateY="-18">
+      <path android:pathData="M60,45 L74.5,30.5"
+          android:strokeColor="#FFFFFFFF" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+      <path android:pathData="M32,57 C31,51 35,47 40,47 C41.5,41.5 46.5,38.5 51.5,40.5 C55.5,36.5 62.5,37 64.5,42.5 C69.5,42.5 72.5,47.5 70.5,52.5 C71,54 71,55.6 70,57 Z"
+          android:fillColor="#FFFFFFFF" />
+      <path android:pathData="M29,59.4 L73,59.4 C73,70 63.5,77 51,77 C38.5,77 29,70 29,59.4 Z"
+          android:fillColor="#FFFFFFFF" />
+      <path android:pathData="M42,75 L60,75 L60,78.5 A2.2,2.2 0 0,1 57.8,80.7 L44.2,80.7 A2.2,2.2 0 0,1 42,78.5 Z"
+          android:fillColor="#FFFFFFFF" />
+      <group android:rotation="-50" android:pivotX="76" android:pivotY="68">
+          <path android:pathData="M75.20,64.00 L72.00,64.00 A4.00,4.00 0 0,0 72.00,72.00 L75.20,72.00 Z"
+              android:fillColor="#FFFFFFFF" />
+          <path android:pathData="M76.80,64.00 L80.00,64.00 A4.00,4.00 0 0,1 80.00,72.00 L76.80,72.00 Z"
+              android:fillColor="#FFFFFFFF" />
+      </group>
+  </group>
+</vector>

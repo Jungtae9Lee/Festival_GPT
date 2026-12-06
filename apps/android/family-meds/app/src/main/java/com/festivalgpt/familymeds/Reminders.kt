@@ -102,7 +102,7 @@ object Reminders {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val n = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_pill)
+                .setSmallIcon(R.drawable.ic_stat_meal)
                 .setColor(0xFF2F6B55.toInt())
                 .setContentTitle(title)
                 .setContentText(body)

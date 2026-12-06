@@ -196,8 +196,13 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
         }
         y += 36f
     }
+    // (v0.9.1) 맨 아래: 앱 아이콘 + 앱 이름
     paint.typeface = regular; paint.textSize = 28f * z; paint.color = p.ink3.toArgb()
-    c.drawText("냠냠꿀꺽", pad, h - pad + 20f, paint)
+    val markSize = 44f * z
+    val baseY = h - pad + 20f
+    val markTop = baseY + (paint.ascent() + paint.descent()) / 2f - markSize / 2f
+    AppMark.draw(ctx, c, pad, markTop, markSize)
+    c.drawText("냠냠꿀꺽", pad + markSize + 14f, baseY, paint)
     return bmp
 }
 

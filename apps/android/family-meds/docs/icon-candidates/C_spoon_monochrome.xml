@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시안 C_spoon: 숟가락 위 밥 한 술 + 알약 — 테마 아이콘(단색) (docs/icon-candidates/tools/icons.py 로 생성) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="-14" android:pivotX="54" android:pivotY="60">
+        <path android:pathData="M33,74 L50,62"
+            android:strokeColor="#FFFFFFFF" android:strokeWidth="6.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M45.5,57.5 C45.5,65 54,69.5 65,69.5 C76,69.5 84.5,65 84.5,57.5 C76,61.5 54,61.5 45.5,57.5 Z"
+            android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M47.5,56 C47,50.5 50.5,47.5 54.5,48 C56,43.5 61.5,41.5 65.5,43.5 C69.5,41.5 75.5,43.5 76.5,48.5 C80.5,49 83,52.5 82.5,56 C77,59 53,59 47.5,56 Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+    <group android:rotation="-30" android:pivotX="64" android:pivotY="35.5">
+        <path android:pathData="M63.20,31.70 L59.80,31.70 A3.80,3.80 0 0,0 59.80,39.30 L63.20,39.30 Z"
+            android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M64.80,31.70 L68.20,31.70 A3.80,3.80 0 0,1 68.20,39.30 L64.80,39.30 Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

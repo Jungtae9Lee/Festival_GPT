@@ -1,10 +1,11 @@
-# 냠냠꿀꺽 (가족 복약 공유) v0.9
+# 냠냠꿀꺽 (가족 복약 공유) v0.9.1
 
 가족이 먹는 약·영양제를 함께 챙기는 안드로이드 앱입니다.
 "엄마 2/3, 아들 1/1"처럼 오늘 누가 먹었는지 한눈에 보이고, 정한 시각에 알림을 받고, 오늘 현황을 가족 단톡방에 보낼 수 있습니다.
 **v0.2부터 가족이 각자 휴대폰에 앱을 깔고 초대 코드로 묶으면 서로의 복용 현황을 실시간으로 봅니다**(Firebase 무료 요금제, 자체 서버 없음).
 
-- 패키지명 `com.festivalgpt.familymeds` · 앱 이름 **냠냠꿀꺽**(v0.6에서 '우리집 약챙김'에서 바꿈, 패키지명·Firebase 등록은 그대로) · versionCode 9 / versionName 0.9 (설정 → 앱 정보에 `v0.9` 표시)
+- 패키지명 `com.festivalgpt.familymeds` · 앱 이름 **냠냠꿀꺽**(v0.6에서 '우리집 약챙김'에서 바꿈, 패키지명·Firebase 등록은 그대로) · versionCode 10 / versionName 0.9.1 (설정 → 앱 정보에 `v0.9.1` 표시)
+- **버전 규칙(v0.9.1부터)**: 버전은 패치 단위로 올린다 — 0.9.1, 0.9.2, … (versionCode는 매번 1씩)
 - **두 가지 모드**: `app/google-services.json`이 있으면 가족 공유를 켤 수 있고, 없으면(저장소 기본 빌드) v0.1처럼 기기 안(DataStore)에서만 동작. 가족 공유를 켜지 않아도 로컬 전용.
 - 가족 공유 설정 방법: **[FIREBASE_SETUP.md](FIREBASE_SETUP.md)** · 보안 규칙: **[firestore.rules](firestore.rules)** (규칙 테스트 `rules-test/`)
 - 로그인 정보 없음(익명 로그인), 광고 없음.
@@ -109,6 +110,17 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 cd rules-test && npm install && npm test                  # 보안 규칙 테스트 21개 (Firebase 에뮬레이터, Java 21+)
 ./gradlew assembleRelease        # R8 축소 빌드 (서명 전)
 ```
+
+## v0.9.1 — 새 런처 아이콘 '밥그릇·숟가락 + 작은 알약' (2026-12-06)
+
+주인 피드백: 알약 하나가 너무 크고 투박하다 → "냠냠(밥 먹기)"과 "꿀꺽(약 먹기)"이 같이 느껴지게. 기능 변경 없음.
+
+- **시안 3개**(밥그릇·숟가락 + 알약 / 냠냠 웃는 입 + 알약 / 숟가락 위 밥 한 술 + 알약)를 만들고 원형·둥근 사각·테마 아이콘·홈 화면 48dp에서 비교해 **A(밥그릇)**를 골랐다. 고른 이유·비교 이미지·나머지 두 시안(VectorDrawable + PNG)·바꿔 넣는 법: **[docs/icon-candidates/](docs/icon-candidates/README.md)**.
+- adaptive icon: `drawable/ic_launcher_background.xml`(초록 `#13894F` 한 색) + `ic_launcher_foreground.xml` + **Android 13 테마 아이콘용 `ic_launcher_monochrome.xml`**(그릇·밥·숟가락·알약을 틈으로 나눈 단색). `mipmap-anydpi-v26/ic_launcher(_round).xml`.
+- 레거시 mipmap: 예전 `mipmap/ic_launcher.xml`(layer-list) 대신 `mipmap-mdpi~xxxhdpi/ic_launcher.png`·`ic_launcher_round.png`(48~192px). 매니페스트 `roundIcon` → `@mipmap/ic_launcher_round`.
+- 앱 안: `AppMark.kt`가 런처와 같은 그림을 그린다 — 처음 화면(앱 이름 옆 28dp), 설정 → 앱 정보(72dp, 예전 알약 선 아이콘 대신), 공유 이미지 카드 맨 아래(아이콘 + '냠냠꿀꺽'). 알림 작은 아이콘도 단색 레이어와 같은 그림(`ic_stat_meal`, 예전 `ic_stat_pill` 지움).
+- 도형 정의는 `docs/icon-candidates/tools/icons.py` 하나에서 SVG·VectorDrawable을 함께 만들고, Chrome headless로 PNG를 찍는다.
+- 에뮬레이터(Pixel 런처, API 37) 홈 화면: `screenshots/33_v091_home_icon_light.png`(라이트) · `34_v091_home_icon_dark.png`(다크) · `35_v091_home_icon_light_themed.png` · `36_v091_home_icon_dark_themed.png`(테마 아이콘 켬 = 바탕화면 및 스타일 → 아이콘 → Minimal), 처음 화면 `37_v091_welcome_app_icon.png`. 설정 → 앱 정보에 72dp 아이콘과 `버전 0.9.1`, 공유 카드 맨 아래 아이콘 확인.
 
 ## v0.9 round4 — 디자인 리뷰 round3 지적(P1 1 · P2 1 · P3 2) 처리 (2026-12-06)
 

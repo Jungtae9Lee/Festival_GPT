@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시안 C_spoon: 숟가락 위 밥 한 술 + 알약 — 전경 (docs/icon-candidates/tools/icons.py 로 생성) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:rotation="-14" android:pivotX="54" android:pivotY="60">
+        <path android:pathData="M33,74 L50,62"
+            android:strokeColor="#FFFFF4DF" android:strokeWidth="6.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M45.50,57.50 A19.50,11.00 0 1,0 84.50,57.50 A19.50,11.00 0 1,0 45.50,57.50 Z"
+            android:fillColor="#FFFFF4DF" />
+        <path android:pathData="M48.50,56.00 A16.50,7.60 0 1,0 81.50,56.00 A16.50,7.60 0 1,0 48.50,56.00 Z"
+            android:fillColor="#FFE9D9BD" />
+        <path android:pathData="M47.5,56 C47,50.5 50.5,47.5 54.5,48 C56,43.5 61.5,41.5 65.5,43.5 C69.5,41.5 75.5,43.5 76.5,48.5 C80.5,49 83,52.5 82.5,56 C77,59 53,59 47.5,56 Z"
+            android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M56,52 l2,-1 M66.5,47.5 l2,0.8 M73,52.5 l1.6,-1.6"
+            android:strokeColor="#FFE4EFE6" android:strokeWidth="1.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+    <group android:rotation="-30" android:pivotX="64" android:pivotY="35.5">
+        <path android:pathData="M64.00,31.70 L59.80,31.70 A3.80,3.80 0 0,0 59.80,39.30 L64.00,39.30 Z"
+            android:fillColor="#FFFF7A5C" />
+        <path android:pathData="M64.00,31.70 L68.20,31.70 A3.80,3.80 0 0,1 68.20,39.30 L64.00,39.30 Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

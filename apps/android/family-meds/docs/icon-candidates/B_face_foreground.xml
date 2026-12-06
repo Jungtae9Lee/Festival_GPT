@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시안 B_face: 냠냠 웃는 입 + 작은 알약 — 전경 (docs/icon-candidates/tools/icons.py 로 생성) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M26.00,58.00 A25.00,25.00 0 1,0 76.00,58.00 A25.00,25.00 0 1,0 26.00,58.00 Z"
+        android:fillColor="#FFFFF4DF" />
+    <path android:pathData="M31.50,63.00 A4.00,2.80 0 1,0 39.50,63.00 A4.00,2.80 0 1,0 31.50,63.00 Z"
+        android:fillColor="#FFFF9C8F"
+        android:fillAlpha="0.85" />
+    <path android:pathData="M62.50,63.00 A4.00,2.80 0 1,0 70.50,63.00 A4.00,2.80 0 1,0 62.50,63.00 Z"
+        android:fillColor="#FFFF9C8F"
+        android:fillAlpha="0.85" />
+    <path android:pathData="M37,53 Q41,47.5 45,53 M57,53 Q61,47.5 65,53"
+        android:strokeColor="#FF173D2B" android:strokeWidth="3.2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M40,60 L62,60 C62,68 57,72 51,72 C45,72 40,68 40,60 Z"
+        android:fillColor="#FF173D2B" />
+    <path android:pathData="M44.5,69.2 C47,65.6 55,65.6 57.5,69.2 C55.6,71.3 53.4,72 51,72 C48.6,72 46.4,71.3 44.5,69.2 Z"
+        android:fillColor="#FFFF7A7A" />
+    <group android:rotation="-30" android:pivotX="70" android:pivotY="56">
+        <path android:pathData="M67.40,56.00 A2.60,1.60 0 1,0 72.60,56.00 A2.60,1.60 0 1,0 67.40,56.00 Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+    <group android:rotation="-40" android:pivotX="76.5" android:pivotY="34">
+        <path android:pathData="M76.50,30.00 L72.00,30.00 A4.00,4.00 0 0,0 72.00,38.00 L76.50,38.00 Z"
+            android:fillColor="#FFFF7A5C" />
+        <path android:pathData="M76.50,30.00 L81.00,30.00 A4.00,4.00 0 0,1 81.00,38.00 L76.50,38.00 Z"
+            android:fillColor="#FFFFFFFF" />
+    </group>
+</vector>

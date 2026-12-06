@@ -231,7 +231,12 @@ fun Welcome(onAdd: () -> Unit, onSample: () -> Unit, onJoin: (() -> Unit)?, onTe
             WelcomeHero(Modifier.padding(top = Space.l))
             Column(Modifier.padding(horizontal = ScreenPad)) {
                 Spacer(Modifier.height(Space.xxl))
-                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = p.accentText)
+                // (v0.9.1) 앱 이름 옆에 런처와 같은 앱 아이콘
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AppMarkIcon(28.dp)
+                    Spacer(Modifier.width(Space.s))
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = p.accentText)
+                }
                 Spacer(Modifier.height(Space.s))
                 Text("가족이 먹는 약,\n함께 챙겨요", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
                 // (round2) 기능 소개 카드 셋 → 한 문장으로 줄이고 시작·참여 동작을 살린다

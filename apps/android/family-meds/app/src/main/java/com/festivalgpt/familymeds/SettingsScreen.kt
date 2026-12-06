@@ -328,7 +328,7 @@ fun AboutScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
             Modifier.fillMaxWidth().padding(vertical = Space.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            IconBadge(AppIcons.Pill, 72.dp)
+            AppMarkIcon(72.dp) // (v0.9.1) 런처와 같은 앱 아이콘
             Spacer(Modifier.height(Space.m))
             Text(ctx.getString(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text("버전 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
@@ -350,7 +350,7 @@ fun AboutScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
             Column(Modifier.padding(horizontal = rowPad, vertical = Space.m)) {
                 Text(
                     "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이·토스 디자인 시스템을 바탕으로, 스타일 3종은 엑시 위젯의 스타일 고르기 방식을 참고했어요.\n\n" +
-                        "가족 얼굴 그림: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n\n" +
+                        "가족 얼굴 그림·앱 아이콘: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n\n" +
                         "글꼴: 모두 SIL Open Font License 1.1 — Pretendard(길형진), Noto Sans KR(Google·Adobe), " +
                         "나눔고딕(NAVER), 고운돋움(류양희), 주아(우아한형제들). 본고딕·고운돋움·주아는 앱 크기를 줄이려고 " +
                         "자주 쓰는 한글 2,350자만 남겼고, 없는 글자는 휴대폰 글꼴로 보여요.\n\n" +
