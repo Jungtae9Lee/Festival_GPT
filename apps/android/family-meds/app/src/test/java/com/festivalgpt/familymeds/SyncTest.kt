@@ -188,9 +188,11 @@ class SyncTest {
         assertEquals("가", josaIGa("Dad"))
         val d = Schedule.markTaken(base, listOf(key), 0L, "mom")
         val dose = Schedule.dosesOn(d, day, "son").first { it.key == key }
-        assertEquals("엄마가 기록", recorderLabel(dose, mom))
-        assertEquals("본인이 기록", recorderLabel(dose, son))
-        assertNull(recorderLabel(dose, null))
+        assertEquals(mom.id, dose.takenBy)
+        // (v0.9.11) 본인이 누른 것도 이름으로 읽는다
+        assertEquals("엄마가 기록", recorderLabel(mom))
+        assertEquals("${son.name}${josaIGa(son.name)} 기록", recorderLabel(son))
+        assertNull(recorderLabel(null))
         assertEquals("아침 · 예정 오전 9:00", plannedLabel(dose))
         val fixed = Schedule.dosesOn(d, day, "son").first { it.time.slot == null }
         assertEquals("예정 오후 1:30", plannedLabel(fixed))

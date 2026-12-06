@@ -86,8 +86,11 @@ class DoseRowTest {
         assert(c.left > e.left)
         if (size == TextSize.MAX) assert(e.bottom <= done.top) { "큰 글자: '먹었음' 줄에 있어야 함" }
         else assert(e.top < done.bottom && e.bottom > done.top) { "보통 글자: '복약 완료' 줄에 있어야 함" }
+        // (v0.9.11) 화면에는 이름만('엄마'), 읽기는 '엄마가 기록'. '본인이 기록' 글자는 없다
+        rule.onAllNodesWithText("본인이 기록", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("가 기록", substring = true, useUnmergedTree = true).assertCountEquals(0)
         // (v0.9.10) 기록한 사람은 '복약 완료' 줄 바로 옆(보통 글자), 큰 글자에서도 그 위로 가지 않는다
-        val who = rule.onNodeWithText("본인이 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val who = rule.onNodeWithContentDescription("엄마가 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
         if (size == TextSize.NORMAL) {
             assert(who.top < done.bottom && who.bottom > done.top) { "보통 글자: 기록한 사람이 '복약 완료' 줄에 있어야 함" }
             assert(who.left >= done.right) { "기록한 사람은 '복약 완료' 오른쪽" }
@@ -128,9 +131,35 @@ class DoseRowTest {
             }
         }
         val done = rule.onNodeWithText("복약 완료", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val who = rule.onNodeWithText("본인이 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val who = rule.onNodeWithContentDescription("엄마가 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assert(who.top >= done.bottom) { "좁으면 기록한 사람은 다음 줄" }
         val dots = rule.onAllNodesWithText("·", useUnmergedTree = true).fetchSemanticsNodes()
         assert(dots.none { it.layoutInfo.isPlaced }) { "줄바꿈되면 '·'은 그리지 않음" }
+    }
+
+    /**
+     * (v0.9.11) 기록 탭 복약 카드(왼쪽 사람 아바타, 폭 411dp 휴대폰 = StyleCard 바깥 여백 16dp 안쪽 카드 379dp), 기본 글자:
+     * '✓ 복약 완료 · 오후 12:30 · (아바타) 정태'가 한 줄. 화면에는 이름만, 읽기 이름은 '정태가 기록'.
+     */
+    @Test
+    fun historyRecorderFitsOneLine_normalText() {
+        val dad = Member("d", "정태", 1, AvatarKind.PERSON.id)
+        val at = day.atTime(12, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val dose = Schedule.dosesOn(data, day).first().copy(takenAt = at, takenBy = "d")
+        rule.setContent {
+            FamilyMedsTheme(textSize = TextSize.NORMAL) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(411.dp)) {
+                    StyleCard(inner = false) {
+                        DoseRow(dose, day, day, dad, onMark = {}, onSetTime = {}, onUnmark = {}, showMember = true, hPad = 16.dp)
+                    }
+                }
+            }
+        }
+        val done = rule.onNodeWithText("복약 완료 · 오후 12:30", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val who = rule.onNodeWithContentDescription("정태가 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val edit = rule.onNodeWithText("수정", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assert(who.top < done.bottom && who.bottom > done.top) { "기록 탭에서도 기록한 사람이 '복약 완료' 줄에: done=$done who=$who edit=$edit cancel=${rule.onNodeWithText("취소", useUnmergedTree = true).getUnclippedBoundsInRoot()} dot=${rule.onAllNodesWithText("·", useUnmergedTree = true).fetchSemanticsNodes().map { it.size }}" }
+        assert(who.right <= edit.left) { "기록한 사람이 '수정'과 겹치면 안 됨" }
+        rule.onAllNodesWithText("가 기록", substring = true, useUnmergedTree = true).assertCountEquals(0)
     }
 }

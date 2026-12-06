@@ -96,12 +96,11 @@ fun takenLabel(takenAt: Long, doseDay: LocalDate, zone: ZoneId = ZoneId.systemDe
 fun takenSummary(takenAt: Long, doseDay: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String =
     "복약 완료 · " + takenLabel(takenAt, doseDay, zone).removePrefix("복약 ")
 
-/** "아들이 기록", 본인이 누른 것은 "본인이 기록". 누가 눌렀는지 모르면 null(로컬 모드). */
-fun recorderLabel(dose: Dose, recorder: Member?): String? = when {
-    recorder == null -> null
-    recorder.id == dose.member.id -> "본인이 기록"
-    else -> "${recorder.name}${josaIGa(recorder.name)} 기록"
-}
+/**
+ * (v0.9.11) 기록한 사람 읽기 이름: "정태가 기록". 본인이 누른 것도 그 사람 이름으로("로운이 기록").
+ * 화면에는 아바타 + 이름만 보인다. 누가 눌렀는지 모르면 null(로컬 모드).
+ */
+fun recorderLabel(recorder: Member?): String? = recorder?.let { "${it.name}${josaIGa(it.name)} 기록" }
 
 /** 시간 수정에서 고를 수 있는 날: 복용 날 하루 전 ~ 하루 뒤(오늘을 넘지 않음). 규칙은 앞뒤 2일까지 허용. */
 fun editableDays(doseDay: LocalDate, today: LocalDate): ClosedRange<LocalDate> {
@@ -132,15 +131,16 @@ fun doseCancelA11y(dose: Dose): String = "${dose.member.name} ${dose.med.name} �
 @Composable
 fun DoseRecordActions(dose: Dose, onEditTime: () -> Unit, onCancel: () -> Unit) {
     val p = pal()
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        // (v0.9.10) 좌우 여백을 조금 줄여 '복약 완료 · 시각 · 기록한 사람'이 같은 줄에 들어갈 자리를 만든다
-        RecordAction("수정", p.ink, onEditTime, a11y = doseEditTimeA11y(dose), hPad = 9.dp)
-        RecordAction("취소", p.ink2, onCancel, a11y = doseCancelA11y(dose), hPad = 9.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // (v0.9.10 12→9dp, v0.9.11 9→8dp·사이 4→2dp) 좌우 여백을 줄여 '복약 완료 · 시각 · 기록한 사람'이
+        // 기록 탭(왼쪽에 사람 아바타)에서도 같은 줄에 들어갈 자리를 만든다. 누르는 곳 높이 48dp는 그대로.
+        RecordAction("수정", p.ink, onEditTime, a11y = doseEditTimeA11y(dose), hPad = 8.dp)
+        RecordAction("취소", p.ink2, onCancel, a11y = doseCancelA11y(dose), hPad = 8.dp)
     }
 }
 
 /**
- * 기록한 줄 아래: '✓ 복약 완료 · 오후 9:36 · (아바타) 아들이 기록' 한 줄(넘치면 기록한 사람만 다음 줄, v0.9.10).
+ * 기록한 줄 아래: '✓ 복약 완료 · 오후 9:36 · (아바타) 정태' 한 줄(v0.9.11 아바타 + 이름만, 읽기는 '정태가 기록')(넘치면 기록한 사람만 다음 줄, v0.9.10).
  * (v0.9.9) 작은 '수정' '취소'는 따로 한 줄을 차지하지 않는다:
  *  - [actionsHere] true(보통 글자): '복약 완료' 줄 오른쪽 끝 = 위의 '✓ 먹었음' 버튼 바로 아래.
  *  - false(큰 글자): 버튼은 '✓ 먹었음' 버튼 오른쪽에 따로 그린다(DoseRow).
@@ -157,7 +157,7 @@ fun TakenInfo(
 ) {
     val p = pal()
     val at = dose.takenAt ?: return
-    val who = recorderLabel(dose, recorder)
+    val who = recorderLabel(recorder)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         // (v0.9.10) 기록한 사람은 '복약 완료 · 오후 2:33' 바로 옆에. 자리가 모자라면 다음 줄로(그때는 '·' 없이).
         TakenLine(Modifier.weight(1f)) {
@@ -172,17 +172,17 @@ fun TakenInfo(
                 )
             }
             if (who != null && recorder != null) {
-                // 한 줄에 들어가도록 촘촘하게: 구분점 좌우 3dp, 아바타 16dp
+                // 한 줄에 들어가도록 촘촘하게: 구분점 좌우 3dp, 아바타 16dp (v0.9.11 글자는 이름만)
                 Text("·", style = MaterialTheme.typography.labelMedium, color = p.ink3, modifier = Modifier.padding(horizontal = 3.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clearAndSetSemantics { contentDescription = who }, verticalAlignment = Alignment.CenterVertically) {
                     Avatar(recorder, 16.dp)
                     Spacer(Modifier.width(4.dp))
-                    Text(who, style = MaterialTheme.typography.labelMedium, color = p.ink2)
+                    Text(recorder.name, style = MaterialTheme.typography.labelMedium, color = p.ink2, maxLines = 1, softWrap = false)
                 }
             }
         }
         if (actionsHere) {
-            Spacer(Modifier.width(2.dp))
+            // (v0.9.11) 사이 여백 없이(2→0dp): 기록 탭에서도 시각·기록한 사람이 한 줄에 들어가게
             DoseRecordActions(dose, onEditTime, onCancel)
         }
     }
