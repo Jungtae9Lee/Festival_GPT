@@ -14,7 +14,24 @@ class AvatarTest {
             "🐶" to AvatarKind.DOG, "🐱" to AvatarKind.CAT, "🌱" to AvatarKind.SPROUT,
         )
         expect.forEach { (emoji, kind) -> assertEquals(emoji, kind, AvatarKind.of(emoji)) }
-        assertEquals(11, AvatarKind.entries.size)
+        assertEquals(15, AvatarKind.entries.size)
+    }
+
+    /** (v0.9.3) 새 동물 4가지는 뒤에 붙여, 예전 11가지 값과 순서·뜻이 그대로 */
+    @Test fun v093AnimalsAppendedWithoutChangingOldValues() {
+        assertEquals(listOf("👩", "👨", "👵", "👴", "👧", "👦", "👶", "🧑", "🐶", "🐱", "🌱"),
+            AvatarKind.entries.take(11).map { it.id })
+        assertEquals(AvatarKind.BUNNY, AvatarKind.of("🐰"))
+        assertEquals(AvatarKind.PUPPY, AvatarKind.of("🐩"))
+        assertEquals(AvatarKind.BLACK_CAT, AvatarKind.of("🐈‍⬛"))
+        assertEquals(AvatarKind.LAMB, AvatarKind.of("🐑"))
+        assertEquals("🐈‍⬛", AvatarKind.normalize("🐈‍⬛"))
+        // 예전 저장 값은 그대로 같은 그림
+        assertEquals("👦", AvatarKind.normalize("👦"))
+        assertEquals(AvatarKind.CAT, AvatarKind.of("🐈"))
+        assertEquals(AvatarKind.DOG, AvatarKind.of("🐕"))
+        // 이전 버전 앱은 모르는 값을 이름 첫 글자로 그리므로 기기 사이 호환도 안전
+        AvatarKind.entries.drop(11).forEach { assertTrue(it.label.isNotBlank()) }
     }
 
     /** 저장 값은 v0.4와 같은 이모지라 Firestore 문서·v0.4 휴대폰과 그대로 호환 */
@@ -68,8 +85,9 @@ class AvatarTest {
                 sb.append("<g clip-path='url(#c$row$i)'><circle cx='24' cy='24' r='24' fill='$bg'/>")
                 k.layers.forEach { l ->
                     val c = if (l.paint == AvatarPaint.CLOTH) cloth else "#" + (l.paint.argb and 0xFFFFFF).toString(16).padStart(6, '0')
-                    if (l.stroke > 0f) sb.append("<path d='${l.d}' fill='none' stroke='$c' stroke-width='${l.stroke}' stroke-linecap='round' stroke-linejoin='round'/>")
-                    else sb.append("<path d='${l.d}' fill='$c'/>")
+                    val a = ((l.paint.argb shr 24) and 0xFF) / 255f
+                    if (l.stroke > 0f) sb.append("<path d='${l.d}' fill='none' stroke='$c' stroke-opacity='$a' stroke-width='${l.stroke}' stroke-linecap='round' stroke-linejoin='round'/>")
+                    else sb.append("<path d='${l.d}' fill='$c' fill-opacity='$a'/>")
                 }
                 sb.append("</g></g>")
             }

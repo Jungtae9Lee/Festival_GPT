@@ -186,8 +186,12 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
                 selected = d.toEpochDay()
                 monthIndex = d.year * 12L + d.monthValue - 1
             }
-            Spacer(Modifier.height(Space.xxxl))
         }
+        // (v0.9.3) 물·음료 그래프: 이 사람(또는 가족 전체)의 기록이 하나라도 있을 때만
+        if (data.drinks.values.any { filter == null || it.memberId == filter }) item(key = "drink-chart") {
+            DrinkCharts(data, data.members.firstOrNull { it.id == filter }, today, LocalDate.ofEpochDay(selected))
+        }
+        item(key = "end") { Spacer(Modifier.height(Space.xxxl)) }
     }
 }
 

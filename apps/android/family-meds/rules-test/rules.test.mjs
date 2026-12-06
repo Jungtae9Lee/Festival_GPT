@@ -319,3 +319,39 @@ test('가족 두 기기에 같은 날의 음료 여러 잔이 보이고 시각�
     clearTimeout(timeout);
   }
 });
+
+test('(v0.9.3) 물 기록은 음료와 같은 문서 모양이라 규칙 변경 없이 실시간 공유·시각 수정·취소된다', async () => {
+  await createFamily();
+  await seed(['families', FID, 'users', 'bob'], { meId: 'son' });
+  const alice = db('alice');
+  const bob = db('bob');
+  const waterId = 'coffee_aaaaaaaa-1234-1234-1234-123456789abc';
+  const drinkId = 'coffee_bbbbbbbb-1234-1234-1234-123456789abc';
+  const at = 20427 * 86400000 + 8 * 3600000;
+  const water = { kind: 'coffee', day: 20427, memberId: 'son', type: '물', at, by: 'son', byUid: 'bob' };
+  const choco = { ...water, type: '초코우유', at: at + 3600000 };
+  const logs = query(collection(alice, 'families', FID, 'logs'), where('day', '>=', 20427));
+  let unsubscribe;
+  let timeout;
+  const seen = new Promise((resolve, reject) => {
+    timeout = setTimeout(() => reject(new Error('엄마 기기에 아들의 물 기록이 도착하지 않았어요')), 10000);
+    unsubscribe = onSnapshot(logs, snapshot => {
+      const types = snapshot.docs.map(d => d.data().type).sort();
+      if (types.join() === ['물', '초코우유'].sort().join()) resolve();
+    }, reject);
+  });
+  try {
+    await assertSucceeds(setDoc(doc(bob, 'families', FID, 'logs', waterId), water));
+    await assertSucceeds(setDoc(doc(bob, 'families', FID, 'logs', drinkId), choco));
+    await seen;
+    // 같은 잔을 다시 보내도(재전송) 덮어쓰기는 거부 — 먼저 도착한 기록이 남는다
+    await assertFails(setDoc(doc(alice, 'families', FID, 'logs', waterId), { ...water, byUid: 'alice', by: 'mom' }));
+    // 엄마 기기에서 아들의 물 시각만 고치고, 종류를 음료로 바꾸는 건 거부
+    await assertSucceeds(updateDoc(doc(alice, 'families', FID, 'logs', waterId), { at: at + 300000 }));
+    await assertFails(updateDoc(doc(alice, 'families', FID, 'logs', waterId), { type: '라떼' }));
+    await assertSucceeds(deleteDoc(doc(bob, 'families', FID, 'logs', waterId)));
+  } finally {
+    unsubscribe?.();
+    clearTimeout(timeout);
+  }
+});

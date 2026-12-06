@@ -7,7 +7,10 @@ package com.festivalgpt.familymeds
  * 48×48 격자, 같은 얼굴 틀·눈·볼·입을 모든 사람 그림이 함께 쓰고, 칠은 [AvatarPaint]의 정해진 톤:
  * 피부 2톤(얼굴·귀목), 머리 3톤(검은 갈색·밤색·흰머리), 옷(가족 색), 흰 깃, 눈·입·볼.
  * 역할별 특징: 할머니 쪽진 머리와 비녀, 할아버지 흰머리·안경·콧수염, 엄마 긴 머리, 아빠 옆가르마 머리·눈썹·넥타이(v0.7 다시 그림),
- * 딸 양갈래와 리본, 아들 짧은 머리와 줄무늬 티, 아기 큰 얼굴·머리 한 가닥·턱받이.
+ * 딸 양갈래와 리본, 아들(v0.9.3 다시 그림: 중학생 또래 비율, 짧은 앞머리·눈썹, 후드티와 끈), 아기 큰 얼굴·머리 한 가닥·턱받이.
+ * (v0.9.3) 파스텔 동물 4가지 — 노란 리본 토끼, 구름 강아지, 윙크하는 검은 고양이, 분홍 아기 양.
+ * 모두 이 앱에서 새로 그린 캐릭터이고 기존 캐릭터(산리오 등)의 모양을 따르지 않는다:
+ * 리본은 토끼 귀에, 모든 동물에 입이 있고, 두건·해골·긴 늘어진 귀는 쓰지 않는다.
  * 바탕 동그라미(가족 색)는 그리는 쪽에서 깔고 동그라미 밖은 잘라 낸다.
  *
  * 저장·공유 값([Member.icon])은 v0.4와 같은 이모지 문자열 그대로다(예: "👩").
@@ -27,7 +30,12 @@ enum class AvatarKind(val id: String, val label: String) {
     PERSON("🧑", "사람"),
     DOG("🐶", "강아지"),
     CAT("🐱", "고양이"),
-    SPROUT("🌱", "새싹");
+    SPROUT("🌱", "새싹"),
+    // v0.9.3 파스텔 동물 친구 4가지 (이 앱에서 새로 그린 오리지널 캐릭터)
+    BUNNY("🐰", "리본 토끼"),
+    PUPPY("🐩", "구름 강아지"),
+    BLACK_CAT("🐈‍⬛", "장난 고양이"),
+    LAMB("🐑", "분홍 아기 양");
 
     val layers: List<AvatarLayer> get() = AvatarArt.layers(this)
 
@@ -63,10 +71,11 @@ enum class AvatarKind(val id: String, val label: String) {
             "mom" to MOM, "dad" to DAD, "grandma" to GRANDMA, "grandpa" to GRANDPA,
             "daughter" to DAUGHTER, "son" to SON, "baby" to BABY, "person" to PERSON,
             "dog" to DOG, "cat" to CAT, "sprout" to SPROUT,
+            "bunny" to BUNNY, "puppy" to PUPPY, "black_cat" to BLACK_CAT, "lamb" to LAMB,
             // 비슷한 이모지
             "🧓" to GRANDPA, "🧒" to PERSON, "👱" to PERSON, "🙂" to PERSON, "😀" to PERSON, "😊" to PERSON,
             "👸" to DAUGHTER, "🤴" to SON, "👼" to BABY, "🍼" to BABY,
-            "🐕" to DOG, "🐩" to DOG, "🦮" to DOG, "🐈" to CAT, "😺" to CAT, "😸" to CAT,
+            "🐕" to DOG, "🦮" to DOG, "🐇" to BUNNY, "🐏" to LAMB, "🐈" to CAT, "😺" to CAT, "😸" to CAT,
             "🌿" to SPROUT, "☘" to SPROUT, "🍀" to SPROUT, "🪴" to SPROUT, "🌳" to SPROUT, "🌷" to SPROUT,
         )
     }
@@ -87,6 +96,12 @@ enum class AvatarPaint(val argb: Long) {
     WHITE(0xFFFFFFFF), EYE(0xFF2E2320), MOUTH(0xFFC0503F), CHEEK(0xFFFFA8A0),
     TONGUE(0xFFFF8A94), GOLD(0xFFE0A93B), RIBBON(0xFFFF5D82), TIE(0xFF35425C), GLASSES(0xFF5A4842),
     FUR_CREAM(0xFFF7E3C4), FUR_BROWN(0xFFA8714D), CAT_ORANGE(0xFFF6A64F), CAT_STRIPE(0xFFDB7A2C), PINK(0xFFFFB4B8),
+    /** 옷 그늘(가족 색 위에 반투명) */
+    SHADOW(0x29000000),
+    BUNNY_FUR(0xFFFFF3EE), BUNNY_SHADE(0xFFF6D9D2), RIBBON_YELLOW(0xFFFFCF4D), RIBBON_YELLOW_DARK(0xFFE9AE2A),
+    CLOUD(0xFFFFFFFF), CLOUD_SHADE(0xFFD3E1F2), PUP_EAR(0xFFF2D3AE), NOSE(0xFF5B3B33),
+    CAT_BLACK(0xFF35323C), CAT_BLACK_SHINE(0xFF4C4856), EYE_YELLOW(0xFFF7D560), WHISKER(0xFFCFCAD8),
+    WOOL_PINK(0xFFFAC4D5), WOOL_PINK_SHADE(0xFFEDA6BE), LAMB_FACE(0xFFFFF5EC), PINK_DEEP(0xFFF28AA0),
     LEAF(0xFF6CC56B), LEAF_DARK(0xFF3F9E4C), POT(0xFFE07B52), POT_RIM(0xFFC4613C), SOIL(0xFF6B4636),
 }
 
@@ -189,14 +204,24 @@ object AvatarArt {
         ) + features(24.4f, gap = 3.4f)
 
         AvatarKind.SON -> listOf(
-            f(CHILD_BODY, AvatarPaint.CLOTH),
-            s("M11.6 44.2h24.8", AvatarPaint.WHITE, 1.8f),
-            f(CHILD_NECK, AvatarPaint.SKIN_SHADE),
-        ) + head(24.4f, 8.4f) + listOf(
-            // 짧은 머리 + 솟은 머리카락 한 올
-            f("M15.7 24.2C15.2 18.6 18.8 15.4 24.2 15.4C29.4 15.4 33.2 18.4 32.4 24C30.8 21.6 28.6 20.2 25.8 19.6C24.4 21 22 21.6 19.8 21.2C18.2 21.8 16.8 22.8 15.7 24.2Z", AvatarPaint.HAIR),
-            f("M22.8 15.8C22.6 13.6 23.8 12 26.4 11.8C25.4 13 25.4 14.4 26 15.8Z", AvatarPaint.HAIR),
-        ) + features(24.4f, gap = 3.4f)
+            // v0.9.3 다시 그림: 초등 고학년~중학생. 어른보다 조금 좁은 어깨, 목 뒤로 접힌 후드, 끈 두 줄
+            f("M8 50C8 41.2 15.2 36.4 24 36.4S40 41.2 40 50Z", AvatarPaint.CLOTH),
+            f("M14.8 39.4C15.6 35 19.4 33.4 24 33.4S32.4 35 33.2 39.4Q28.6 37.6 24 41.4Q19.4 37.6 14.8 39.4Z", AvatarPaint.CLOTH),
+            f("M14.8 39.4C15.6 35 19.4 33.4 24 33.4S32.4 35 33.2 39.4Q28.6 37.6 24 41.4Q19.4 37.6 14.8 39.4Z", AvatarPaint.SHADOW),
+            f("M21 29.6h6v6.6q-3 2.6-6 0Z", AvatarPaint.SKIN_SHADE),
+            s("M21.6 40.6v5.6M26.4 40.6v5.6", AvatarPaint.WHITE, 1.2f),
+            f(circle(21.6f, 46.6f, 0.9f) + circle(26.4f, 46.6f, 0.9f), AvatarPaint.WHITE),
+            // 귀·조금 갸름한 얼굴
+            f(circle(16.2f, 23.6f, 2.1f) + circle(31.8f, 23.6f, 2.1f), AvatarPaint.SKIN_SHADE),
+            f(ellipse(24f, 22.4f, 8.1f, 8.9f), AvatarPaint.SKIN),
+            // 짧게 다듬은 머리, 삐죽한 앞머리를 한쪽으로
+            f("M15.8 22.8C14.6 15.2 18.6 11.2 24.4 11.2C30.4 11.2 34 15.2 32.4 22.6L31.6 22.4C31.4 20.6 30.9 19.3 30.2 18.4L28.6 19.8L27.9 17.9L25.6 19.6L24.9 17.7L22.1 19.5L21.8 17.8Q18.8 19.4 17 22.8Z", AvatarPaint.HAIR),
+            s("M22.6 13.2C25.6 12.8 28.4 13.6 30.2 15.4", AvatarPaint.HAIR_SHINE, 0.8f),
+            s("M18.9 21q1.6-0.8 3.2-0.3M25.9 20.7q1.6-0.5 3.2 0.3", AvatarPaint.HAIR, 1.1f),
+            f(circle(20.4f, 23.8f, 1.1f) + circle(27.6f, 23.8f, 1.1f), AvatarPaint.EYE),
+            f(circle(18.4f, 26.8f, 1.2f) + circle(29.6f, 26.8f, 1.2f), AvatarPaint.CHEEK),
+            s("M22.3 27.4q1.7 1.2 3.4 0", AvatarPaint.MOUTH, 1.2f),
+        )
 
         AvatarKind.BABY -> listOf(
             f("M13 50C13 43.6 18 39.6 24 39.6S35 43.6 35 50Z", AvatarPaint.CLOTH),
@@ -257,5 +282,89 @@ object AvatarArt {
             f("M14 35.2h20v3.6h-20Z", AvatarPaint.POT_RIM),
             f(ellipse(24f, 35.2f, 9.4f, 1.2f), AvatarPaint.SOIL),
         )
+
+        AvatarKind.BUNNY -> listOf(
+            // 위로 선 귀(안쪽 분홍)와 오른쪽 귀의 노란 리본
+            f("M15.6 19.4C13.2 12.2 13.6 3.8 17.6 3.4C21.4 3 22 11.4 21 19Z", AvatarPaint.BUNNY_FUR),
+            f("M32.4 19.4C34.8 12.2 34.4 3.8 30.4 3.4C26.6 3 26 11.4 27 19Z", AvatarPaint.BUNNY_FUR),
+            f("M16.7 16.8C15.4 11.8 15.8 6.2 17.8 6C19.8 5.8 20 11.6 19.6 16.6Z", AvatarPaint.PINK),
+            f("M31.3 16.8C32.6 11.8 32.2 6.2 30.2 6C28.2 5.8 28 11.6 28.4 16.6Z", AvatarPaint.PINK),
+            f(ellipse(24f, 29f, 12.8f, 11.4f), AvatarPaint.BUNNY_SHADE),
+            f(ellipse(24f, 28.4f, 12.4f, 11f), AvatarPaint.BUNNY_FUR),
+            f("M31.6 15.4Q28.2 11.4 26.8 13.4Q26 15.4 26.8 17.4Q28.2 19.4 31.6 15.4Z" +
+                "M31.6 15.4Q35 11.4 36.4 13.4Q37.2 15.4 36.4 17.4Q35 19.4 31.6 15.4Z", AvatarPaint.RIBBON_YELLOW),
+            f(circle(31.6f, 15.4f, 1.4f), AvatarPaint.RIBBON_YELLOW_DARK),
+            f(ellipse(19.4f, 27.6f, 1.4f, 1.7f) + ellipse(28.6f, 27.6f, 1.4f, 1.7f), AvatarPaint.EYE),
+            f(circle(19.9f, 27f, 0.45f) + circle(29.1f, 27f, 0.45f), AvatarPaint.WHITE),
+            f(circle(15.8f, 31.6f, 2.2f) + circle(32.2f, 31.6f, 2.2f), AvatarPaint.CHEEK),
+            f(ellipse(24f, 30.4f, 1.2f, 0.85f), AvatarPaint.PINK_DEEP),
+            s("M22.2 31.9q0.9 0.9 1.8 0q0.9 0.9 1.8 0", AvatarPaint.EYE, 0.9f),
+        )
+
+        AvatarKind.PUPPY -> {
+            // 몽글몽글 구름 머리(동그라미 여럿), 작고 짧은 귀, 갈색 코
+            val cloud = circle(24f, 27f, 11.4f) + circle(15.4f, 22f, 4.8f) + circle(19.6f, 17.8f, 5f) +
+                circle(24f, 16.4f, 5.2f) + circle(28.4f, 17.8f, 5f) + circle(32.6f, 22f, 4.8f) +
+                circle(13.4f, 28.4f, 4.4f) + circle(34.6f, 28.4f, 4.4f) + circle(16.4f, 34f, 4.6f) +
+                circle(31.6f, 34f, 4.6f) + circle(24f, 36.6f, 5f)
+            listOf(
+                AvatarLayer(cloud, AvatarPaint.CLOUD_SHADE, 1.6f),
+                f(cloud, AvatarPaint.CLOUD),
+                // 짧게 접혀 내려온 귀(머리 옆에 붙음)
+                f("M16 17.6C11.4 17.4 9.6 22.4 10.8 27.2C11.6 29.8 14.8 29.4 16 26.8C17.2 24 17.8 20 16 17.6Z", AvatarPaint.PUP_EAR),
+                f("M32 17.6C36.6 17.4 38.4 22.4 37.2 27.2C36.4 29.8 33.2 29.4 32 26.8C30.8 24 30.2 20 32 17.6Z", AvatarPaint.PUP_EAR),
+                s("M21.8 15.4q2.2-2.6 4.4 0", AvatarPaint.CLOUD_SHADE, 1f),
+                f(circle(19.6f, 26.2f, 1.5f) + circle(28.4f, 26.2f, 1.5f), AvatarPaint.EYE),
+                f(circle(20.1f, 25.6f, 0.45f) + circle(28.9f, 25.6f, 0.45f), AvatarPaint.WHITE),
+                f(circle(16.2f, 30.4f, 2f) + circle(31.8f, 30.4f, 2f), AvatarPaint.CHEEK),
+                f("M22 29Q24 27.9 26 29Q25.6 30.8 24 31Q22.4 30.8 22 29Z", AvatarPaint.NOSE),
+                f("M23 32.8h2v1.2q-1 1.4-2 0Z", AvatarPaint.TONGUE),
+                s("M21.6 32.2q1.2 1 2.4 0q1.2 1 2.4 0", AvatarPaint.NOSE, 0.9f),
+            )
+        }
+
+        AvatarKind.BLACK_CAT -> listOf(
+            f("M13.4 24L13.8 10.2L23 16.4Z", AvatarPaint.CAT_BLACK),
+            f("M34.6 24L34.2 10.2L25 16.4Z", AvatarPaint.CAT_BLACK),
+            f("M15.4 19.4L15.6 13.6L19.6 16.4Z", AvatarPaint.PINK),
+            f("M32.6 19.4L32.4 13.6L28.4 16.4Z", AvatarPaint.PINK),
+            f(ellipse(24f, 27.4f, 12.2f, 11.2f), AvatarPaint.CAT_BLACK),
+            f(ellipse(19.6f, 19.6f, 2.8f, 1.2f), AvatarPaint.CAT_BLACK_SHINE),
+            // 한쪽 눈은 크게 뜨고, 한쪽은 윙크 — 장난스러운 표정
+            f(ellipse(19.4f, 26.2f, 2.4f, 2.6f), AvatarPaint.EYE_YELLOW),
+            f(ellipse(19.6f, 26.4f, 1.1f, 1.8f), AvatarPaint.EYE),
+            f(circle(20.1f, 25.4f, 0.5f), AvatarPaint.WHITE),
+            s("M26.4 27.2q2-2.4 4 0", AvatarPaint.EYE_YELLOW, 1.4f),
+            f(circle(15.6f, 30.6f, 1.9f) + circle(32.4f, 30.6f, 1.9f), AvatarPaint.PINK_DEEP),
+            f("M22.8 29.6h2.4l-1.2 1.4Z", AvatarPaint.PINK),
+            s("M21.6 31.6q1.2 1 2.4 0q1.2 1 2.4 0", AvatarPaint.WHISKER, 0.9f),
+            f("M24.9 32.3h2v1.6q-1 1.4-2 0Z", AvatarPaint.TONGUE),
+            s("M9.4 28.8l5.2 0.8M9.4 33l5.2-0.8M38.6 28.8l-5.2 0.8M38.6 33l-5.2-0.8", AvatarPaint.WHISKER, 0.9f),
+        )
+
+        AvatarKind.LAMB -> {
+            val wool = circle(24f, 26f, 12f) + circle(24f, 14.6f, 5f) + circle(18.4f, 16.4f, 4.8f) +
+                circle(29.6f, 16.4f, 4.8f) + circle(14.4f, 21f, 4.6f) + circle(33.6f, 21f, 4.6f) +
+                circle(13f, 27.6f, 4.4f) + circle(35f, 27.6f, 4.4f) + circle(15.6f, 34f, 4.6f) +
+                circle(32.4f, 34f, 4.6f) + circle(20.2f, 38f, 4.6f) + circle(27.8f, 38f, 4.6f)
+            listOf(
+                // 옆으로 늘어진 작은 귀
+                f("M14 23.6C10.4 21.4 6.6 22.4 6.2 25C6 27.4 9.8 28.6 13.6 27.6Z", AvatarPaint.WOOL_PINK_SHADE),
+                f("M34 23.6C37.6 21.4 41.4 22.4 41.8 25C42 27.4 38.2 28.6 34.4 27.6Z", AvatarPaint.WOOL_PINK_SHADE),
+                AvatarLayer(wool, AvatarPaint.WOOL_PINK_SHADE, 1.6f),
+                f(wool, AvatarPaint.WOOL_PINK),
+                f(ellipse(24f, 28.6f, 7.6f, 8.2f), AvatarPaint.LAMB_FACE),
+                // 이마 위 털 뭉치
+                f(circle(20.4f, 20.8f, 3.2f) + circle(24f, 19.8f, 3.4f) + circle(27.6f, 20.8f, 3.2f), AvatarPaint.WOOL_PINK),
+                f(circle(21f, 28.2f, 1.25f) + circle(27f, 28.2f, 1.25f), AvatarPaint.EYE),
+                f(circle(21.4f, 27.7f, 0.4f) + circle(27.4f, 27.7f, 0.4f), AvatarPaint.WHITE),
+                f(circle(18.6f, 31.6f, 1.6f) + circle(29.4f, 31.6f, 1.6f), AvatarPaint.CHEEK),
+                f(ellipse(24f, 31f, 0.95f, 0.65f), AvatarPaint.PINK_DEEP),
+                s("M22.6 32.4q1.4 1.4 2.8 0", AvatarPaint.MOUTH, 1f),
+                // 가족 색 목줄과 작은 방울
+                s("M15.6 42.4Q24 45.8 32.4 42.4", AvatarPaint.CLOTH, 2.2f),
+                f(circle(24f, 45f, 1.9f), AvatarPaint.GOLD),
+            )
+        }
     }
 }

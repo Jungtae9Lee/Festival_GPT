@@ -216,7 +216,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     type, at, d.family?.meId.orEmpty())))
             }
             val saved = result.drinks[id] ?: return@launch
-            Snack.show("${member.name} · $type 기록했어요", "되돌리기") {
+            val what = if (saved.isWater) "물 한 잔" else type
+            Snack.show("${member.name} · $what 기록했어요 · ${clockOf(at)}", "되돌리기") {
                 update { d -> if (d.drinks[id] == saved) d.copy(drinks = d.drinks - id) else d }
             }
         }
@@ -233,7 +234,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (d.drinks[drink.id] != drink) d
             else d.copy(drinks = d.drinks + (drink.id to drink.copy(at = at)))
         }
+        Snack.show("${if (drink.isWater) "물" else drink.type} 시간을 고쳤어요 · ${clockOf(at)}")
     }
+
+    /** (v0.9.3) 물 한 잔: 칩 없이 바로 지금 시각으로 */
+    fun recordWater(member: Member) = recordDrink(member, Drink.WATER)
 
     fun removeDrink(drink: Drink) {
         viewModelScope.launch {
@@ -387,7 +392,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             day = day.plusDays(1)
         }
-        return withMeds.copy(intakes = intakes)
+        // (v0.9.3) 예시 물·음료: 지난 6일. 아들은 거의 물, 엄마·나는 커피와 물. 시각은 하루 중 흩어지게.
+        val drinks = LinkedHashMap<String, Drink>()
+        val zone = java.time.ZoneId.systemDefault()
+        fun sip(m: Member, day: LocalDate, minute: Int, type: String) {
+            val id = "coffee_${UUID.randomUUID()}"
+            drinks[id] = Drink(id, m.id, day.toEpochDay(), type,
+                day.atStartOfDay(zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli(), m.id)
+        }
+        for (back in 6 downTo 1) {
+            val day = now.minusDays(back.toLong())
+            repeat(3 + rnd.nextInt(4)) { sip(son, day, 7 * 60 + it * 150 + rnd.nextInt(60), Drink.WATER) }
+            if (rnd.nextFloat() > 0.6f) sip(son, day, 16 * 60 + rnd.nextInt(90), "초코우유")
+            sip(mom, day, 9 * 60 + rnd.nextInt(40), "카페 라떼")
+            repeat(1 + rnd.nextInt(3)) { sip(mom, day, 11 * 60 + it * 180 + rnd.nextInt(50), Drink.WATER) }
+            sip(me, day, 8 * 60 + rnd.nextInt(30), "아이스 아메리카노")
+            if (rnd.nextFloat() > 0.5f) sip(me, day, 14 * 60 + rnd.nextInt(60), "아이스 아메리카노")
+            repeat(1 + rnd.nextInt(2)) { sip(me, day, 12 * 60 + it * 240 + rnd.nextInt(40), Drink.WATER) }
+        }
+        return withMeds.copy(intakes = intakes, drinks = drinks)
         }
     }
 }

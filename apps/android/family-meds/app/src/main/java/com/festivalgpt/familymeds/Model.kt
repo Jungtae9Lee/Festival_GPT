@@ -125,25 +125,35 @@ data class Drink(
     val type: String,
     val at: Long,
     val by: String = "",
-)
+) {
+    /** (v0.9.3) 물 기록인지. v0.9.2에서 음료 종류 '물'로 저장한 기록도 그대로 물로 본다(문서 구조 같음). */
+    val isWater: Boolean get() = isWaterType(type)
+
+    companion object {
+        /** 물 기록의 종류 값. Firestore `logs` 문서는 v0.9.2 음료와 같은 `kind: "coffee"`, `type: "물"`. */
+        const val WATER = "물"
+        fun isWaterType(type: String): Boolean = NameChips.clean(type) == WATER
+    }
+}
 
 data class DrinkChoices(
     val custom: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(),
     val last: String = "",
 ) {
-    val visible: List<String> get() = (PRESETS + custom).distinct().filterNot { it in hidden }
+    /** (v0.9.3) 물은 따로 버튼이 있어 음료 칩에서 뺀다(v0.9.2에 직접 추가·선택했던 '물'도). */
+    val visible: List<String> get() = (PRESETS + custom).distinct().filterNot { it in hidden || Drink.isWaterType(it) }
     val selected: String? get() = last.takeIf { it in visible } ?: visible.firstOrNull()
 
     fun choose(raw: String): DrinkChoices {
         val name = NameChips.clean(raw)
-        if (name.isEmpty()) return this
+        if (name.isEmpty() || Drink.isWaterType(name)) return this
         val names = if (name in PRESETS || name in custom) custom else (custom + name).takeLast(NameChips.MAX_CUSTOM)
         return copy(custom = names, hidden = hidden - name, last = name)
     }
 
     companion object {
-        val PRESETS = listOf("아이스 아메리카노", "따뜻한 아메리카노", "바닐라 라떼", "카페 라떼", "디카페인", "물")
+        val PRESETS = listOf("아이스 아메리카노", "따뜻한 아메리카노", "바닐라 라떼", "카페 라떼", "디카페인")
     }
 }
 

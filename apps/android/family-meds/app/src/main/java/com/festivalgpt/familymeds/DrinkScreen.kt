@@ -16,28 +16,54 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import java.time.Instant
 import java.time.ZoneId
 
+/**
+ * (v0.9.3) 사람별 물·음료: 물은 칩 없이 한 번 눌러 바로, 음료는 고른 종류로 한 번 눌러 기록.
+ * 둘 다 마신 시각(지금)이 남고 스낵바 '되돌리기'로 취소한다. 의무가 아니라서 진행률·알림에는 넣지 않는다.
+ */
 @Composable
-internal fun DrinkQuickEntry(vm: AppViewModel, member: Member, choices: DrinkChoices, count: Int) {
+internal fun DrinkQuickEntry(vm: AppViewModel, member: Member, choices: DrinkChoices, counts: DrinkStats.Counts) {
     var expanded by rememberSaveable(member.id) { mutableStateOf(false) }
     val selected = choices.selected
+    val p = pal()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
         verticalArrangement = Arrangement.spacedBy(Space.s),
     ) {
-        Text("오늘 마신 음료 · ${count}잔", style = MaterialTheme.typography.titleMedium)
-        if (selected != null) {
+        Text(
+            "오늘 물 ${counts.water}잔 · 음료 ${counts.other}잔",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { contentDescription = "${member.name} 오늘 물 ${counts.water}잔, 음료 ${counts.other}잔" },
+        )
+        val water: @Composable (Modifier) -> Unit = { m ->
             AppButton(
-                "$selected 마시기", { vm.recordDrink(member, selected) }, Modifier.fillMaxWidth(),
-                kind = BtnKind.SECONDARY, a11y = "${member.name} $selected 마시기 기록",
+                "물 마시기", { vm.recordWater(member) }, m,
+                kind = BtnKind.SECONDARY, icon = AppIcons.WaterCup, a11y = "${member.name} 물 한 잔 기록",
             )
         }
-        AppButton(
-            if (expanded) "종류 닫기" else "음료 종류 고르기",
-            { expanded = !expanded }, Modifier.fillMaxWidth(), kind = BtnKind.SECONDARY,
-            a11y = if (expanded) "${member.name} 음료 종류 닫기" else "${member.name} 음료 종류 고르기",
+        val drink: @Composable (Modifier) -> Unit = { m ->
+            AppButton(
+                "음료 마시기",
+                { if (selected != null) vm.recordDrink(member, selected) else expanded = true }, m,
+                kind = BtnKind.SECONDARY, icon = AppIcons.Mug,
+                a11y = if (selected != null) "${member.name} $selected 한 잔 기록" else "${member.name} 음료 종류 고르기",
+            )
+        }
+        // 큰 글자에서는 두 버튼을 위아래로
+        if (LocalBigText.current) {
+            water(Modifier.fillMaxWidth()); drink(Modifier.fillMaxWidth())
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                water(Modifier.weight(1f)); drink(Modifier.weight(1f))
+            }
+        }
+        TextAction(
+            if (expanded) "음료 종류 닫기" else "음료: ${selected ?: "고르기"} · 종류 바꾸기",
+            { expanded = !expanded }, color = p.ink3,
         )
         if (expanded) DrinkChoiceEditor(vm, choices) { expanded = false }
     }
@@ -91,14 +117,14 @@ internal fun DrinkChoicesScreen(vm: AppViewModel, choices: DrinkChoices, onBack:
 @Composable
 internal fun DrinkHistory(vm: AppViewModel, members: List<Member>, drinks: List<Drink>) {
     Column(Modifier.padding(horizontal = ScreenPad, vertical = Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-        Text("음료 · ${drinks.size}잔", style = MaterialTheme.typography.titleMedium)
+        Text("물 ${drinks.count { it.isWater }}잔 · 음료 ${drinks.count { !it.isWater }}잔", style = MaterialTheme.typography.titleMedium)
         StyleCard {
             drinks.forEachIndexed { index, drink ->
                 key(drink.id) {
                     if (index > 0) RowDivider()
                     var editing by rememberSaveable { mutableStateOf(false) }
                     val member = members.firstOrNull { it.id == drink.memberId }?.name ?: "가족"
-                    val label = "$member · ${drink.type} · ${AppViewModel.clockOf(drink.at)}"
+                    val label = "$member · ${if (drink.isWater) Drink.WATER else drink.type} · ${AppViewModel.clockOf(drink.at)}"
                     Column(Modifier.fillMaxWidth().padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text(label, style = MaterialTheme.typography.titleMedium)
                         AppButton("시간 수정", { editing = true }, Modifier.fillMaxWidth(),
@@ -108,7 +134,7 @@ internal fun DrinkHistory(vm: AppViewModel, members: List<Member>, drinks: List<
                     }
                     if (editing) {
                         val time = Instant.ofEpochMilli(drink.at).atZone(ZoneId.systemDefault())
-                        TimePickDialog(time.hour * 60 + time.minute, "음료 시간 수정", { editing = false }, sub = label) {
+                        TimePickDialog(time.hour * 60 + time.minute, if (drink.isWater) "물 마신 시간 수정" else "음료 시간 수정", { editing = false }, sub = label) {
                             editing = false
                             vm.setDrinkTime(drink, it)
                         }

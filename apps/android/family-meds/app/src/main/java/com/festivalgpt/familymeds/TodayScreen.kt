@@ -78,7 +78,7 @@ fun TodayScreen(
     var sharing by rememberSaveable { mutableStateOf(false) }
     val doses = Schedule.dosesOn(data, today)
     val byMember = data.members.associateWith { m -> doses.filter { it.member.id == m.id } }
-    val drinks = data.drinks.values.filter { it.day == today.toEpochDay() }.groupingBy { it.memberId }.eachCount()
+    val drinkCounts = data.members.associate { it.id to DrinkStats.counts(data, today, it.id) }
     val hasMeds = data.meds.any { !it.archived }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -183,7 +183,7 @@ fun TodayScreen(
                         )
                     }
                     if (list.isNotEmpty()) RowDivider(hPad)
-                    DrinkQuickEntry(vm, member, data.settings.drinkChoices, drinks[member.id] ?: 0)
+                    DrinkQuickEntry(vm, member, data.settings.drinkChoices, drinkCounts[member.id] ?: DrinkStats.Counts())
                     Spacer(Modifier.height(Space.s))
                 }
             }

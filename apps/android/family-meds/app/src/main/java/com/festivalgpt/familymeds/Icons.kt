@@ -60,6 +60,9 @@ object AppIcons {
     val Cloud = line("cloud", "M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z")
     val Restore = line("restore", "M4 12a8 8 0 1 0 2.6-5.9M4 4.5v4h4M12 8v4.5l3 1.8")
     val Wifi = line("wifi_off", "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.2-2.4M19 12.9a10 10 0 0 0-3-1.9M2 9.3a14.5 14.5 0 0 1 4.2-2.6M22 9.3A14.5 14.5 0 0 0 11 5.6M12 20h.01")
+    // v0.9.3 물·음료
+    val WaterCup = line("water_cup", "M5.5 4h13l-1.6 15.2A1.5 1.5 0 0 1 15.4 20.5H8.6a1.5 1.5 0 0 1-1.5-1.3zM6.4 10.5c2-1 3.8-1 5.6 0s3.6 1 5.6 0")
+    val Mug = line("mug", "M5 8h11v7.5A4.5 4.5 0 0 1 11.5 20h-2A4.5 4.5 0 0 1 5 15.5zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5c-.6 1 .6 1.6 0 2.6M12 3.5c-.6 1 .6 1.6 0 2.6")
 
     /**
      * 가족 추가: Google Material Symbols Rounded `person_add` (weight 400, fill 0, 24px) 원본 경로 그대로.

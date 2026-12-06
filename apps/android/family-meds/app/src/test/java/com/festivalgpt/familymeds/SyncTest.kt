@@ -92,7 +92,7 @@ class SyncTest {
         val ops = FamilySchema.migration(d, "uid-a")
         assertEquals(d.members.size, ops.count { it.collection == FamilySchema.PEOPLE })
         assertEquals(d.meds.size, ops.count { it.collection == FamilySchema.MEDS })
-        assertEquals(d.intakes.size, ops.count { it is FamilySchema.Op.Create })
+        assertEquals(d.intakes.size + d.drinks.size, ops.count { it is FamilySchema.Op.Create })
         assertTrue(ops.none { it is FamilySchema.Op.Delete || it is FamilySchema.Op.UpdateFamily })
         // 마이그레이션한 데이터를 다시 원격 상태로 합치면 같은 화면이 나온다
         val remote = FamilySchema.Remote(

@@ -14,7 +14,7 @@ import java.time.ZoneId
 /** 가족 N명 · 약 N개 · 복약 기록 N건 */
 data class DataCounts(val members: Int, val meds: Int, val records: Int, val drinks: Int = 0) {
     val isEmpty: Boolean get() = members == 0 && meds == 0 && records == 0 && drinks == 0
-    fun label(): String = "가족 ${members}명 · 약 ${meds}개 · 복약 기록 ${records}건" + if (drinks == 0) "" else " · 음료 기록 ${drinks}건"
+    fun label(): String = "가족 ${members}명 · 약 ${meds}개 · 복약 기록 ${records}건" + if (drinks == 0) "" else " · 물·음료 기록 ${drinks}건"
 
     companion object {
         fun of(d: AppData) = DataCounts(d.members.size, d.meds.size, d.intakes.size, d.drinks.size)
@@ -263,8 +263,8 @@ object SyncView {
 
     /** 거절된 쓰기가 무엇이었는지 사람 말로 */
     fun opLabel(op: FamilySchema.Op): String = when (op) {
-        is FamilySchema.Op.Create -> if (FamilySchema.isDrinkId(op.id)) "음료 기록" else "복약 기록"
-        is FamilySchema.Op.Update -> if (FamilySchema.isDrinkId(op.id)) "음료 시간 수정" else "복약 시간 수정"
+        is FamilySchema.Op.Create -> if (FamilySchema.isDrinkId(op.id)) "물·음료 기록" else "복약 기록"
+        is FamilySchema.Op.Update -> if (FamilySchema.isDrinkId(op.id)) "물·음료 시간 수정" else "복약 시간 수정"
         is FamilySchema.Op.UpdateFamily -> "시간대 설정"
         is FamilySchema.Op.Put -> if (op.collection == FamilySchema.PEOPLE) "가족 정보" else "약 정보"
         is FamilySchema.Op.Delete -> when (op.collection) {
