@@ -211,48 +211,44 @@ private fun shareTextOnly(ctx: Context, text: String) {
     ctx.startActivity(Intent.createChooser(send, "오늘 현황 보내기"))
 }
 
+/** 오늘 현황 보내기 (v0.9): 바텀시트. 미리보기 + 아래 두 버튼(글로 / 이미지로) */
 @Composable
 fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val p = pal()
     val bmp = remember(data, date) { renderShareCard(ctx, data, date) }
     val text = remember(data, date) { shareText(data, date) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) { AppWindowContent {
+    AppBottomSheet(
+        onDismiss = onDismiss, title = "오늘 현황 보내기", sub = "카카오톡 같은 메신저로 가족에게 보낼 수 있어요.",
+        actions = { sheet ->
+            if (LocalBigText.current) {
+                // 큰 글자: 버튼을 위아래로 (글자가 꺾이지 않게), 주 버튼이 위
+                Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                    AppButton("이미지로 보내기", { sheet.close { shareImage(ctx, bmp) } }, Modifier.fillMaxWidth())
+                    AppButton("글로 보내기", { sheet.close { shareTextOnly(ctx, text) } }, Modifier.fillMaxWidth(), kind = BtnKind.WEAK)
+                }
+            } else SheetActions {
+                AppButton("글로 보내기", { sheet.close { shareTextOnly(ctx, text) } }, Modifier.weight(1f), kind = BtnKind.WEAK)
+                AppButton("이미지로 보내기", { sheet.close { shareImage(ctx, bmp) } }, Modifier.weight(1f))
+            }
+        },
+    ) {
         Column(
             Modifier
-                .padding(16.dp)
-                .clip(Look.dialogShape(look()))
-                .background(p.surface)
-                .padding(20.dp)
+                .padding(horizontal = Space.xxl)
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .clip(RoundedCornerShape(Look.inputRadius(look()).coerceAtLeast(8.dp)))
+                .background(p.paper3)
+                .verticalScroll(rememberScrollState())
         ) {
-            Text("오늘 현황 보내기", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "카카오톡 같은 메신저로 가족에게 보낼 수 있어요.",
-                style = MaterialTheme.typography.bodyMedium, color = p.ink3,
+            Image(
+                bmp.asImageBitmap(), "오늘 현황 카드 미리보기",
+                modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
             )
-            Spacer(Modifier.height(12.dp))
-            Column(
-                Modifier
-                    .heightIn(max = 380.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(p.paper3)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Image(
-                    bmp.asImageBitmap(), "오늘 현황 카드 미리보기",
-                    modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            PrimaryButton("이미지로 보내기", { shareImage(ctx, bmp); onDismiss() }, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextAction("글로 보내기", { shareTextOnly(ctx, text); onDismiss() }, color = p.accentText)
-                TextAction("닫기", onDismiss)
-            }
         }
-    } }
+
+    }
 }
 
 /** 공유 이미지에 가족 얼굴 그림을 그린다(화면의 [AvatarArtwork]와 같은 경로·같은 색). 동그라미 바탕은 부르는 쪽이 깐다. */

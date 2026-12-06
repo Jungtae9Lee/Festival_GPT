@@ -3,22 +3,7 @@ package com.festivalgpt.familymeds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,104 +12,105 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-
+/**
+ * 가족 (v0.9): 접히는 큰 제목. 가족 공유 중이면 공유 카드가 맨 위, 아니면 가족 목록 아래.
+ * 가족 줄은 얼굴 · 이름 · 먹는 것 요약 · 화살표, 마지막 줄은 '가족 추가'.
+ */
 @Composable
-fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit, onAddMember: () -> Unit) {
+fun FamilyScreen(
+    vm: AppViewModel, data: AppData,
+    onOpenMember: (String) -> Unit, onAddMember: () -> Unit,
+    onStartShare: () -> Unit, onJoin: () -> Unit, onPickWho: () -> Unit, onInvite: (Cloud.Invite) -> Unit,
+) {
     val p = pal()
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        ScreenTitle("가족", sub = "누가 무엇을 먹는지")
-        FamilyShareSection(vm, data)
-        SectionLabel("구성원 ${data.members.size}명")
-        if (data.members.isEmpty()) {
-            Text(
-                "아직 등록한 가족이 없어요. 나부터 추가해 보세요.",
-                style = MaterialTheme.typography.bodyLarge, color = p.ink3,
-                modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
-            )
-        }
-        val st = look()
-        val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
-        StyleCard(inner = false) {
-        data.members.forEachIndexed { i, m ->
-            val meds = data.meds.filter { it.memberId == m.id && !it.archived }
-            if (i > 0) Rule(Modifier.padding(horizontal = rowPad))
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 80.dp)
-                    .clickable(role = Role.Button) { onOpenMember(m.id) }
-                    .padding(horizontal = rowPad, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(m, 48.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(m.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                    Text(
-                        if (meds.isEmpty()) "등록한 약·영양제 없음" else meds.joinToString(", ") { it.name },
-                        style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    val shareCard: @Composable () -> Unit = {
+        FamilyShareCard(vm, data, onStart = onStartShare, onJoin = onJoin, onPickWho = onPickWho, onInvite = onInvite)
+    }
+    TabPage(title = "가족", sub = "누가 무엇을 먹는지 정해요") {
+        if (data.family != null) item(key = "share") { shareCard() }
+        item(key = "members") {
+            ListHeader(if (data.members.isEmpty()) "구성원" else "구성원 ${data.members.size}명")
+            val st = look()
+            val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+            StyleCard(inner = false) {
+                data.members.forEachIndexed { i, m ->
+                    val meds = data.meds.filter { it.memberId == m.id && !it.archived }
+                    if (i > 0) RowDivider(rowPad)
+                    ListRow(
+                        m.name,
+                        sub = if (meds.isEmpty()) "아직 등록한 약이 없어요" else meds.joinToString(", ") { it.name },
+                        leading = { Avatar(m, 48.dp) },
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (meds.isNotEmpty()) Text("${meds.size}개", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
+                                Spacer(Modifier.width(Space.xs))
+                                Chevron()
+                            }
+                        },
+                        onClick = { onOpenMember(m.id) }, onClickLabel = "${m.name} 약 보기",
+                        hPad = rowPad, minHeight = 72.dp,
                     )
                 }
-                Icon(AppIcons.ChevronRight, null, tint = p.ink4)
+                if (data.members.isNotEmpty()) RowDivider(rowPad)
+                ListRow(
+                    "가족 추가",
+                    titleColor = p.accentText,
+                    leading = { IconBadge(AppIcons.PersonAdd, 48.dp) },
+                    onClick = onAddMember, hPad = rowPad, minHeight = 72.dp,
+                )
             }
         }
-        if (data.members.isNotEmpty()) Rule(Modifier.padding(horizontal = rowPad))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 72.dp)
-                .clickable(role = Role.Button, onClick = onAddMember)
-                .padding(horizontal = rowPad, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(p.accentSoft),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(AppIcons.PersonAdd, null, tint = p.accentText, modifier = Modifier.size(24.dp))
+        if (data.family == null && vm.cloudAvailable) {
+            item(key = "share") {
+                ListHeader("여러 휴대폰에서")
+                shareCard()
             }
-            Spacer(Modifier.width(14.dp))
-            Text("가족 추가", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = p.accentText)
         }
+        item(key = "foot") {
+            Column(Modifier.padding(horizontal = ScreenPad, vertical = Space.xl)) {
+                Text(
+                    when {
+                        data.family != null -> "여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요."
+                        vm.cloudAvailable -> "부모님이 직접 쓰신다면 설정에서 글자 크기를 키워 보세요."
+                        else -> "이 휴대폰 안에서만 써요. 오늘 화면의 보내기 버튼으로 가족 단톡방에 현황을 보낼 수 있어요."
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                )
+                if (data.family != null) {
+                    Spacer(Modifier.height(Space.s))
+                    TextAction("이 휴대폰에서 가족 공유 끄기", { leaving = true }, Modifier.offset(x = (-12).dp), color = p.danger, icon = AppIcons.Logout)
+                }
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            if (data.family != null) "가족 공유 중이라 여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요. 부모님이 직접 쓰신다면 설정에서 글자 크기를 키워 보세요."
-            else "한 휴대폰에서 가족 모두의 약을 함께 관리해요. 부모님이 직접 쓰신다면 설정에서 글자 크기를 키워 보세요.",
-            style = MaterialTheme.typography.bodySmall, color = p.ink3,
-            modifier = Modifier.padding(horizontal = ScreenPad),
+        item(key = "end") { Spacer(Modifier.height(72.dp)) }
+    }
+    if (leaving) {
+        AppDialog(
+            "이 휴대폰에서 가족 공유를 끌까요?",
+            "지금까지의 가족 기록은 이 휴대폰에 남고, 앞으로는 이 휴대폰 안에서만 바뀌어요. 다른 가족 휴대폰에는 영향이 없어요. 다시 함께 보려면 새 초대 코드가 필요해요.",
+            "공유 끄기", onDismiss = { leaving = false }, onConfirm = { leaving = false; vm.leaveFamily() }, danger = true,
         )
-        Spacer(Modifier.height(24.dp))
     }
 }
 
@@ -139,68 +125,52 @@ fun MemberPage(
     val meds = data.meds.filter { it.memberId == m.id && !it.archived }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
-        SubTopBar(m.name, onBack, divider = scroll.value > 0) {
-            TextAction("정보 수정", { onEditMember(m.id) }, color = p.ink2)
+        SubTopBar(if (scroll.value > 120) m.name else "", onBack, divider = scroll.value > 0) {
+            TextAction("정보 수정", { onEditMember(m.id) }, color = p.ink2, icon = AppIcons.Pencil)
         }
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(scroll)
         ) {
-            Row(Modifier.padding(horizontal = ScreenPad, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = ScreenPad, vertical = Space.s), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(m, 64.dp)
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(Space.l))
                 Column {
-                    Text(m.name, style = MaterialTheme.typography.headlineSmall)
-                    Text("약·영양제 ${meds.size}개", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
+                    Text(m.name, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                    Text(if (meds.isEmpty()) "아직 등록한 약이 없어요" else "약·영양제 ${meds.size}개", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
                 }
-            }
-            Spacer(Modifier.height(12.dp))
-            SectionGap()
-            SectionLabel("약·영양제")
-            val st = look()
-            val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
-            if (meds.isNotEmpty()) StyleCard(inner = false) {
-            meds.forEachIndexed { i, med ->
-                if (i > 0) Rule(Modifier.padding(horizontal = rowPad))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 76.dp)
-                        .clickable(role = Role.Button) { onEditMed(m.id, med.id) }
-                        .padding(horizontal = rowPad, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            listOf(med.name, med.amount).filter { it.isNotBlank() }.joinToString("  "),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        val times = med.times.sortedBy { it.minuteOf(data.settings) }
-                            .joinToString(", ") { t -> t.slot?.let { "${it.label} ${formatClock(t.minuteOf(data.settings)).substringAfter(' ')}" } ?: formatClock(t.minute) }
-                        Text("${daysLabel(med.days)} · $times", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
-                        if (med.memo.isNotBlank()) Text(med.memo, style = MaterialTheme.typography.bodySmall, color = p.ink3)
-                    }
-                    Icon(AppIcons.ChevronRight, null, tint = p.ink4)
-                }
-            }
             }
             if (meds.isEmpty()) {
-                Text(
-                    "${m.name}님이 먹는 약이나 영양제를 등록해 보세요.",
-                    style = MaterialTheme.typography.bodyLarge, color = p.ink3,
-                    modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
+                EmptyState(
+                    AppIcons.Pill, "${m.name}${josaIGa(m.name)} 먹는 약을 등록해요",
+                    "약이나 영양제를 등록하면 먹을 시각에 알려 드리고, 오늘 화면에 나와요.",
                 )
+            } else {
+                ListHeader("약·영양제")
+                val st = look()
+                val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+                StyleCard(inner = false) {
+                    meds.forEachIndexed { i, med ->
+                        if (i > 0) RowDivider(rowPad)
+                        val times = med.times.sortedBy { it.minuteOf(data.settings) }
+                            .joinToString(", ") { t -> t.slot?.let { "${it.label} ${formatClock(t.minuteOf(data.settings)).substringAfter(' ')}" } ?: formatClock(t.minute) }
+                        ListRow(
+                            listOf(med.name, med.amount).filter { it.isNotBlank() }.joinToString(" · "),
+                            sub = listOfNotNull("${daysLabel(med.days)} · $times", med.memo.ifBlank { null }).joinToString("\n"),
+                            leading = { IconBadge(AppIcons.Pill, 40.dp, bg = p.paper2, tint = p.ink2) },
+                            trailing = { Chevron() },
+                            onClick = { onEditMed(m.id, med.id) }, onClickLabel = "${med.name} 고치기",
+                            hPad = rowPad, minHeight = 72.dp, subMaxLines = 3,
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(Space.xxl))
         }
-        PrimaryButton(
-            "약·영양제 추가", { onEditMed(m.id, null) },
-            Modifier
-                .navigationBarsPadding()
-                .padding(ScreenPad)
-                .fillMaxWidth(),
-        )
+        BottomCta {
+            AppButton("약·영양제 추가", { onEditMed(m.id, null) }, Modifier.weight(1f), icon = AppIcons.Plus)
+        }
     }
 }
 
@@ -218,11 +188,18 @@ fun MemberEditor(
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val preview = Member(existing?.id ?: "", name.trim(), color, icon)
     val scroll = rememberScrollState()
+    val focus = LocalFocusManager.current
+    val save = {
+        if (name.isNotBlank()) {
+            val id = existing?.id ?: AppViewModel.newId()
+            vm.saveMember(Member(id, name.trim(), color, AvatarKind.normalize(icon)))
+            Snack.show(if (existing == null) "${name.trim()}${josaEulReul(name.trim())} 가족에 추가했어요" else "저장했어요")
+            onSaved(id, existing == null)
+        }
+    }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        SubTopBar(if (existing == null) "가족 추가" else "가족 정보", onClose, divider = scroll.value > 0) {
-            if (existing != null) TextAction("삭제", { confirmDelete = true }, color = p.danger)
-        }
+        SubTopBar(if (existing == null) "가족 추가" else "가족 정보", onClose, divider = scroll.value > 0)
         Column(
             Modifier
                 .weight(1f)
@@ -230,90 +207,86 @@ fun MemberEditor(
                 .padding(horizontal = ScreenPad)
         ) {
             // 미리보기는 이름 칸 옆에 작게: 위쪽에 큰 원을 두면 스크롤할 때 잘려 보였다(v0.4 피드백)
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Avatar(preview.copy(name = name.trim().ifBlank { "?" }), 64.dp)
-                Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.height(Space.s))
+            Row(verticalAlignment = Alignment.Top) {
+                Avatar(preview.copy(name = name.trim().ifBlank { "?" }), 64.dp, Modifier.padding(top = 28.dp))
+                Spacer(Modifier.width(Space.l))
                 AppTextField(
-                    value = name, onValueChange = { name = it.take(12) },
+                    value = name, onValueChange = { name = it },
                     label = "이름 또는 호칭",
                     placeholder = "예: 엄마, 아들, 나",
+                    maxLength = 12,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    onImeAction = { focus.clearFocus() },
+                    autoFocus = existing == null,
                     modifier = Modifier.weight(1f),
                 )
             }
 
             // v0.7: 둥근 카드는 둥근 묶음, 정돈된 칸은 얼굴·색을 각각 테두리 구획에, 또렷한 목록은 구분선으로 나눈다
             EditorSection("얼굴") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AvatarChoice(
-                    label = "글자", selected = icon.isEmpty(), onClick = { icon = "" },
-                ) {
-                    Avatar(Member("", name.trim().ifBlank { "가" }, color, ""), 52.dp)
-                }
-                AvatarKind.entries.forEach { k ->
-                    AvatarChoice(label = k.label, selected = icon == k.id, onClick = { icon = k.id }) {
-                        Avatar(Member("", k.label, color, k.id), 52.dp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AvatarChoice(label = "글자", selected = icon.isEmpty(), onClick = { icon = "" }) {
+                        Avatar(Member("", name.trim().ifBlank { "가" }, color, ""), 52.dp)
                     }
-                }
-            }
-
-            }
-            EditorSection("색") {
-            // 8가지: 한 줄에 다 안 들어가면 다음 줄로
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                p.members.forEachIndexed { i, c ->
-                    val sel = color == i
-                    Box(
-                        Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.RadioButton) { color = i }
-                            .semantics { contentDescription = MemberColorNames.getOrElse(i) { "색 ${i + 1}" }; selected = sel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier
-                                .size(if (sel) 46.dp else 40.dp)
-                                .then(if (sel) Modifier.border(3.dp, p.ink, CircleShape) else Modifier)
-                                .padding(if (sel) 4.dp else 0.dp)
-                                .clip(CircleShape)
-                                .background(c),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (sel) Icon(AppIcons.Check, null, tint = p.onMember(i), modifier = Modifier.size(20.dp))
+                    AvatarKind.entries.forEach { k ->
+                        AvatarChoice(label = k.label, selected = icon == k.id, onClick = { icon = k.id }) {
+                            Avatar(Member("", k.label, color, k.id), 52.dp)
                         }
                     }
                 }
             }
-            Text(
-                MemberColorNames.getOrElse(color) { "" },
-                style = MaterialTheme.typography.labelMedium, color = p.ink3,
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-            )
+            EditorSection("색") {
+                // 8가지: 한 줄에 다 안 들어가면 다음 줄로
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    p.members.forEachIndexed { i, c ->
+                        val sel = color == i
+                        Box(
+                            Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.RadioButton) { color = i }
+                                .semantics { contentDescription = MemberColorNames.getOrElse(i) { "색 ${i + 1}" }; selected = sel },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(if (sel) 46.dp else 40.dp)
+                                    .then(if (sel) Modifier.border(3.dp, p.ink, CircleShape) else Modifier)
+                                    .padding(if (sel) 4.dp else 0.dp)
+                                    .clip(CircleShape)
+                                    .background(c),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (sel) Icon(AppIcons.Check, null, tint = p.onMember(i), modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                }
+                Text(
+                    MemberColorNames.getOrElse(color) { "" },
+                    style = MaterialTheme.typography.labelMedium, color = p.ink3,
+                    modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                )
             }
-            Spacer(Modifier.height(24.dp))
+            if (existing != null) {
+                Spacer(Modifier.height(Space.xxl))
+                TextAction("가족에서 지우기", { confirmDelete = true }, Modifier.offset(x = (-12).dp), color = p.danger, icon = AppIcons.Trash)
+            }
+            Spacer(Modifier.height(Space.xxl))
         }
-        PrimaryButton(
-            "저장", {
-                val id = existing?.id ?: AppViewModel.newId()
-                vm.saveMember(Member(id, name.trim(), color, AvatarKind.normalize(icon)))
-                onSaved(id, existing == null)
-            },
-            Modifier
-                .navigationBarsPadding()
-                .padding(ScreenPad)
-                .fillMaxWidth(),
-            enabled = name.isNotBlank(),
-        )
+        BottomCta(hint = if (name.isBlank()) "이름을 적으면 ${if (existing == null) "추가할" else "저장할"} 수 있어요" else null) {
+            AppButton(if (existing == null) "추가하기" else "저장", save, Modifier.weight(1f), enabled = name.isNotBlank())
+        }
     }
     if (confirmDelete && existing != null) {
-        ConfirmDialog(
-            "${existing.name}님을 지울까요?",
-            "${existing.name}님의 약·영양제와 지난 기록도 함께 지워져요. 되돌릴 수 없어요.",
+        AppDialog(
+            "${existing.name}${josaEulReul(existing.name)} 가족에서 지울까요?",
+            "${existing.name}의 약·영양제와 지난 기록도 함께 지워져요. 지우면 되돌릴 수 없어요.",
             "지우기",
             onDismiss = { confirmDelete = false },
-            onConfirm = { confirmDelete = false; vm.deleteMember(existing.id); onDeleted() },
+            onConfirm = { confirmDelete = false; vm.deleteMember(existing.id); Snack.show("${existing.name}${josaEulReul(existing.name)} 지웠어요"); onDeleted() },
+            danger = true,
         )
     }
 }
@@ -334,19 +307,33 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
     // 복용 시각들을 key 문자열로 저장 (회전해도 유지)
     var timeKeys by rememberSaveable { mutableStateOf(existing?.times?.map { it.key } ?: listOf(DoseTime(Slot.MORNING).key)) }
     var picking by rememberSaveable { mutableStateOf(false) }
-    var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    /** (v0.8) 방금 X로 뺀 약 이름 칩 — 아래 '되돌리기' 안내에 쓴다 */
-    var removedName by rememberSaveable { mutableStateOf<String?>(null) }
     val times = timeKeys.mapNotNull { DoseTime.parse(it) }
-    LaunchedEffect(removedName) {
-        if (removedName != null) {
-            delay(10_000)
-            removedName = null
-        }
-    }
+    val focus = LocalFocusManager.current
 
     fun toggleKey(k: String) {
         timeKeys = if (k in timeKeys) timeKeys - k else timeKeys + k
+    }
+
+    val valid = name.isNotBlank() && times.isNotEmpty() && days != 0
+    val save = {
+        if (valid) {
+            val today = LocalDate.now().toEpochDay()
+            vm.saveMed(
+                Med(
+                    id = existing?.id ?: AppViewModel.newId(),
+                    memberId = memberId,
+                    name = name.trim(),
+                    amount = amount.trim(),
+                    times = times,
+                    days = days,
+                    memo = memo.trim(),
+                    startDay = existing?.startDay ?: today,
+                    endDay = existing?.endDay,
+                )
+            )
+            Snack.show(if (existing == null) "${name.trim()}${josaEulReul(name.trim())} 등록했어요" else "저장했어요")
+            onClose()
+        }
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -355,9 +342,7 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
             if (existing == null) "${member?.name ?: ""} · 약·영양제 추가" else "${member?.name ?: ""} · ${existing.name}",
             onClose,
             divider = scroll.value > 0,
-        ) {
-            if (existing != null) TextAction("빼기", { confirmDelete = true }, color = p.danger)
-        }
+        )
         Column(
             Modifier
                 .weight(1f)
@@ -365,152 +350,148 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 .padding(horizontal = ScreenPad)
         ) {
             AppTextField(
-                value = name, onValueChange = { name = it.take(24) },
+                value = name, onValueChange = { name = it },
                 label = "이름",
                 placeholder = "예: 비타민 C",
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                maxLength = 24,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onImeAction = { focus.clearFocus() },
+                autoFocus = existing == null,
+                modifier = Modifier.fillMaxWidth().padding(top = Space.s),
             )
             if (existing == null) {
-                Spacer(Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(Space.m))
+                Text("자주 쓰는 이름", style = MaterialTheme.typography.labelMedium, color = p.ink3)
+                Spacer(Modifier.height(Space.s))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     NameChips.visible(data).forEach { s ->
-                        RemovableChip(s, name.trim() == s, { name = s }, { vm.hideName(s); removedName = s })
+                        RemovableChip(s, name.trim() == s, { name = s; focus.clearFocus() }, { vm.hideName(s) })
                     }
                 }
                 Text(
-                    "직접 적어 저장한 이름은 여기 계속 나와요. 필요 없는 이름은 X로 빼요(등록된 약은 그대로예요).",
+                    "직접 적어 저장한 이름도 여기 나와요. 필요 없는 이름은 X로 빼요.",
                     style = MaterialTheme.typography.bodySmall, color = p.ink3,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = Space.s),
                 )
             }
 
-            EditorLabel("1회 양")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditorLabel("한 번에 먹는 양")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 AMOUNT_SUGGEST.forEach { s -> Chip(s, amount == s, { amount = if (amount == s) "" else s }) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.s))
             AppTextField(
-                value = amount, onValueChange = { amount = it.take(12) },
+                value = amount, onValueChange = { amount = it }, maxLength = 12,
                 placeholder = "직접 적기 (예: 반 알)",
-                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onImeAction = { focus.clearFocus() },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "한 번에 먹는 양 직접 적기" },
             )
 
-            EditorLabel("언제 먹나요")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditorLabel("언제 먹나요", error = times.isEmpty())
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Slot.entries.forEach { s ->
                     val k = DoseTime(s).key
                     Chip("${s.label} ${formatClock(data.settings.slotMinute(s)).substringAfter(' ')}", k in timeKeys, { toggleKey(k) })
                 }
                 times.filter { it.slot == null }.sortedBy { it.minute }.forEach { t ->
-                    Chip("${formatClock(t.minute)}  ✕", true, { toggleKey(t.key) })
+                    RemovableChip(formatClock(t.minute), true, {}, { toggleKey(t.key) })
                 }
                 Row(
                     Modifier
-                        .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, p.line, RoundedCornerShape(10.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(Look.chipShape(look()))
+                        .border(1.dp, p.line, Look.chipShape(look()))
                         .clickable(role = Role.Button) { picking = true }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(AppIcons.Clock, null, tint = p.ink2, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.Plus, null, tint = p.ink2, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("시각 직접 정하기", style = MaterialTheme.typography.labelLarge, color = p.ink2)
                 }
             }
             Text(
-                "아침·점심·저녁·자기 전 시각은 설정에서 우리 집에 맞게 바꿀 수 있어요.",
-                style = MaterialTheme.typography.bodySmall, color = p.ink3,
-                modifier = Modifier.padding(top = 8.dp),
+                if (times.isEmpty()) "먹는 때를 하나 이상 골라 주세요." else "아침·점심·저녁·자기 전 시각은 설정에서 바꿀 수 있어요.",
+                style = MaterialTheme.typography.bodySmall, color = if (times.isEmpty()) p.danger else p.ink3,
+                modifier = Modifier.padding(top = Space.s),
             )
 
-            EditorLabel("요일")
+            EditorLabel("요일", error = days == 0)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DayOfWeek.entries.forEach { d ->
                     val on = takesOn(days, d)
+                    val shape = RoundedCornerShape(Look.inputRadius(look()))
                     Box(
                         Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) p.accent else p.paper2)
-                            .clickable(role = Role.Checkbox) { days = days xor dayBit(d) },
+                            .clip(shape)
+                            .background(if (on) p.accentSoft else p.paper2)
+                            .border(if (on) 1.5.dp else 0.dp, if (on) p.accent else p.paper2, shape)
+                            .clickable(role = Role.Checkbox) { days = days xor dayBit(d) }
+                            .semantics { selected = on; stateDescription = if (on) "먹는 날" else "안 먹는 날" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(dayName(d), style = MaterialTheme.typography.labelLarge, color = if (on) p.onAccent else p.ink2)
+                        Text(
+                            dayName(d),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+                            color = if (on) p.onSelected else p.ink3,
+                        )
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(Space.s))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                 Chip("매일", days == ALL_DAYS, { days = ALL_DAYS })
                 Chip("평일", days == 0b001_1111, { days = 0b001_1111 })
                 Chip("주말", days == 0b110_0000, { days = 0b110_0000 })
             }
+            if (days == 0) {
+                Text("요일을 하나 이상 골라 주세요.", style = MaterialTheme.typography.bodySmall, color = p.danger, modifier = Modifier.padding(top = Space.s))
+            }
 
             EditorLabel("메모")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 MEMO_SUGGEST.forEach { s -> Chip(s, memo == s, { memo = if (memo == s) "" else s }) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Space.s))
             AppTextField(
-                value = memo, onValueChange = { memo = it.take(40) },
+                value = memo, onValueChange = { memo = it }, maxLength = 40,
                 placeholder = "직접 적기 (예: 우유와 함께)",
-                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onImeAction = { focus.clearFocus() },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "메모 직접 적기" },
             )
-            Spacer(Modifier.height(24.dp))
-        }
-        val valid = name.isNotBlank() && times.isNotEmpty() && days != 0
-        Column(Modifier.navigationBarsPadding().padding(ScreenPad)) {
-            removedName?.let { r ->
-                UndoBar("'$r'${josaEulReul(r)} 빠른 선택에서 뺐어요.", onUndo = { vm.restoreName(r); removedName = null }, onClose = { removedName = null })
-                Spacer(Modifier.height(10.dp))
-            }
-            if (!valid && name.isNotBlank()) {
+            if (existing != null) {
+                Spacer(Modifier.height(Space.xxl))
+                TextAction(
+                    "목록에서 빼기", { vm.deleteMed(existing.id); onClose() },
+                    Modifier.offset(x = (-12).dp), color = p.danger, icon = AppIcons.Trash,
+                )
                 Text(
-                    if (times.isEmpty()) "먹는 때를 하나 이상 골라 주세요." else "요일을 하나 이상 골라 주세요.",
-                    style = MaterialTheme.typography.bodySmall, color = p.danger,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    "오늘부터 일정에서 빠져요. 지난 기록은 달력에 그대로 남아요.",
+                    style = MaterialTheme.typography.bodySmall, color = p.ink3,
                 )
             }
-            PrimaryButton(
-                "저장", {
-                    val today = LocalDate.now().toEpochDay()
-                    vm.saveMed(
-                        Med(
-                            id = existing?.id ?: AppViewModel.newId(),
-                            memberId = memberId,
-                            name = name.trim(),
-                            amount = amount.trim(),
-                            times = times,
-                            days = days,
-                            memo = memo.trim(),
-                            startDay = existing?.startDay ?: today,
-                            endDay = existing?.endDay,
-                        )
-                    )
-                    onClose()
-                },
-                Modifier.fillMaxWidth(),
-                enabled = valid,
-            )
+            Spacer(Modifier.height(Space.xxl))
+        }
+        BottomCta(
+            hint = when {
+                name.isBlank() -> "이름을 적으면 저장할 수 있어요"
+                times.isEmpty() -> "먹는 때를 하나 이상 골라 주세요"
+                days == 0 -> "요일을 하나 이상 골라 주세요"
+                else -> null
+            },
+        ) {
+            AppButton(if (existing == null) "등록하기" else "저장", save, Modifier.weight(1f), enabled = valid)
         }
     }
     if (picking) {
-        TimePickDialog(9 * 60, "먹는 시각", onDismiss = { picking = false }) { m ->
-            picking = false
+        TimePickDialog(9 * 60, "먹는 시각", sub = "아침·점심 같은 때가 아닌 정해진 시각에 먹을 때 골라요.", confirm = "추가", onDismiss = { picking = false }) { m ->
             val k = DoseTime(minute = m).key
             if (k !in timeKeys) timeKeys = timeKeys + k
         }
-    }
-    if (confirmDelete && existing != null) {
-        ConfirmDialog(
-            "${existing.name}을(를) 목록에서 뺄까요?",
-            "오늘부터 일정에서 빠져요. 지난 기록은 달력에 그대로 남아요.",
-            "빼기",
-            onDismiss = { confirmDelete = false },
-            onConfirm = { confirmDelete = false; vm.deleteMed(existing.id); onClose() },
-        )
     }
 }
 
@@ -525,19 +506,19 @@ private fun EditorSection(title: String, content: @Composable () -> Unit) {
     } else {
         Spacer(Modifier.height(if (st == AppStyle.OUTLINED) 20.dp else 24.dp))
         StyleCard(outer = false) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = pal().ink2, modifier = Modifier.padding(bottom = 10.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, color = pal().ink2, modifier = Modifier.padding(bottom = Space.m).semantics { heading() })
             content()
         }
     }
 }
 
 @Composable
-private fun EditorLabel(text: String) {
+private fun EditorLabel(text: String, error: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = pal().ink2,
-        modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
+        color = if (error) pal().danger else pal().ink2,
+        modifier = Modifier.padding(top = Space.xxl, bottom = Space.m).semantics { heading() },
     )
 }
 

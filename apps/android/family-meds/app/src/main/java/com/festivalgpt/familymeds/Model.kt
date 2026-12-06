@@ -281,6 +281,18 @@ object Schedule {
     fun unmark(data: AppData, key: String): AppData =
         data.copy(intakes = data.intakes - key, checkedBy = data.checkedBy - key)
 
+    /** (v0.9) 기록 취소 되돌리기: 지운 기록을 원래 시각·기록한 사람 그대로 다시 넣는다. 그새 새 기록이 생겼으면 그대로 둔다. */
+    fun restore(data: AppData, key: String, at: Long, by: String?): AppData =
+        if (key in data.intakes) data
+        else data.copy(
+            intakes = data.intakes + (key to at),
+            checkedBy = if (by == null) data.checkedBy else data.checkedBy + (key to by),
+        )
+
+    /** (v0.9) '먹었음' 되돌리기: 방금 [at]으로 남긴 기록일 때만 지운다(그사이 시간을 고쳤거나 다른 기록이면 그대로). */
+    fun undoMark(data: AppData, key: String, at: Long): AppData =
+        if (data.intakes[key] == at) unmark(data, key) else data
+
     fun toggle(data: AppData, key: String, at: Long, by: String? = null): AppData =
         if (data.intakes.containsKey(key)) data.copy(intakes = data.intakes - key, checkedBy = data.checkedBy - key)
         else markTaken(data, listOf(key), at, by)
@@ -368,3 +380,39 @@ enum class AppStyle(val id: String, val label: String, val note: String) {
         fun parse(id: String?): AppStyle = entries.firstOrNull { it.id == id } ?: ROUNDED
     }
 }
+
+/**
+ * (v0.9) 약 빼기와 되돌리기. 빼기 직전 그 약과 그 약의 기록을 남겨 두었다가 '되돌리기'로 그대로 돌려놓는다.
+ * 기록이 있고 어제 이전부터 먹던 약은 '오늘부터 그만'(endDay)으로, 아니면 기록째 지운다(v0.1부터 같은 규칙).
+ */
+data class MedSnapshot(val med: Med, val intakes: Map<String, Long>, val checkedBy: Map<String, String>)
+
+object MedRemoval {
+    fun remove(d: AppData, id: String, today: Long): Pair<AppData, MedSnapshot?> {
+        val med = d.meds.firstOrNull { it.id == id } ?: return d to null
+        val mine = { k: String -> k.split('|').getOrNull(1) == id }
+        val snap = MedSnapshot(med, d.intakes.filterKeys(mine), d.checkedBy.filterKeys(mine))
+        val hasHistory = snap.intakes.isNotEmpty()
+        val next = if (hasHistory && med.startDay < today) {
+            d.copy(meds = d.meds.map { if (it.id == id) it.copy(endDay = today) else it })
+        } else {
+            d.copy(
+                meds = d.meds.filterNot { it.id == id },
+                intakes = d.intakes.filterKeys { !mine(it) },
+                checkedBy = d.checkedBy.filterKeys { !mine(it) },
+            )
+        }
+        return next to snap
+    }
+
+    /** 빼기 전 모습으로: 약은 원래 값으로 바꾸거나 다시 넣고, 지운 기록은 (그새 생긴 기록을 덮지 않고) 다시 넣는다. */
+    fun restore(d: AppData, s: MedSnapshot): AppData {
+        val exists = d.meds.any { it.id == s.med.id }
+        return d.copy(
+            meds = if (exists) d.meds.map { if (it.id == s.med.id) s.med else it } else d.meds + s.med,
+            intakes = s.intakes + d.intakes,
+            checkedBy = s.checkedBy + d.checkedBy,
+        )
+    }
+}
+

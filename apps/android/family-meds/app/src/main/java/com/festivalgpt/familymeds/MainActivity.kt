@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,8 +75,8 @@ class MainActivity : ComponentActivity() {
                             .widthIn(max = 640.dp)
                             .fillMaxSize()
                     ) {
-                        data?.let { App(vm, it) }
-                        AppNotices(Modifier.align(Alignment.BottomCenter))
+                        val d = data
+                        if (d == null) TodaySkeleton() else App(vm, d)
                     }
                 }
             }
@@ -94,108 +97,160 @@ enum class Tab(val label: String, val icon: ImageVector) {
     SETTINGS("설정", AppIcons.Sliders),
 }
 
-/** 하위 화면 경로. 회전해도 유지되도록 문자열로 저장한다. "member:<id|new>" / "med:<memberId>:<medId|new>" */
+/**
+ * 하위 화면 경로. 회전해도 유지되도록 문자열로 저장한다.
+ * "member:<id|new>" / "med:<memberId>:<medId|new>" / "share:start" / "share:join" / "set:display|style|names|about"
+ */
 @Composable
 fun App(vm: AppViewModel, data: AppData) {
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     var route by rememberSaveable { mutableStateOf<String?>(null) }
     var memberPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var askWho by rememberSaveable { mutableStateOf(false) }
+    var invite by remember { mutableStateOf<Cloud.Invite?>(null) }
+    // 하위 화면에 들어갔다 돌아와도 탭 화면의 스크롤 위치를 기억한다
+    val holder = rememberSaveableStateHolder()
+
+    // 가족 공유 알림(동기화 오류·다른 휴대폰에서 바뀜 등)은 앱 스낵바로
+    LaunchedEffect(Unit) { Cloud.notices.collect { Snack.show(it) } }
 
     val r = route
-    when {
-        r != null && r.startsWith("med:") -> {
-            val (_, memberId, medId) = r.split(":", limit = 3)
-            BackHandler { route = null }
-            MedEditor(
-                vm = vm, data = data, memberId = memberId,
-                medId = medId.takeIf { it != "new" },
-                onClose = { route = null },
-            )
-        }
-        r != null && r.startsWith("member:") -> {
-            val id = r.removePrefix("member:")
-            BackHandler { route = null }
-            MemberEditor(
-                vm = vm, data = data, memberId = id.takeIf { it != "new" },
-                onClose = { route = null },
-                onSaved = { saved, isNew -> route = null; if (isNew) memberPage = saved },
-                onDeleted = { route = null; memberPage = null },
-            )
-        }
-        memberPage != null && tab == Tab.FAMILY && data.members.any { it.id == memberPage } -> {
-            BackHandler { memberPage = null }
-            MemberPage(
-                vm = vm, data = data, memberId = memberPage!!,
-                onBack = { memberPage = null },
-                onEditMember = { route = "member:$it" },
-                onEditMed = { m, med -> route = "med:$m:${med ?: "new"}" },
-            )
-        }
-        else -> {
-            if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) {
-                    when (tab) {
-                        Tab.TODAY -> TodayScreen(
-                            vm, data,
-                            onAddFamily = { tab = Tab.FAMILY; route = "member:new" },
-                            onOpenSettings = { tab = Tab.SETTINGS },
-                        )
-                        Tab.HISTORY -> HistoryScreen(vm, data)
-                        Tab.FAMILY -> FamilyScreen(
-                            vm, data,
-                            onOpenMember = { memberPage = it },
-                            onAddMember = { route = "member:new" },
-                        )
-                        Tab.SETTINGS -> SettingsScreen(vm, data)
+    val welcome = data.members.isEmpty() && data.family == null && tab == Tab.TODAY
+    // 화면 단위 열쇠: 바뀔 때마다 들어오는 연출
+    val screenKey = r ?: memberPage?.takeIf { tab == Tab.FAMILY }?.let { "page:$it" } ?: if (welcome) "welcome" else "tab:${tab.name}"
+    // 스낵바 높이: 아래 탭 위(80), 아래 고정 버튼 위(96), 하위 설정 화면은 바닥 근처(24)
+    val snackBottom = when {
+        r?.startsWith("set:") == true -> 24.dp
+        screenKey.startsWith("tab:") -> 80.dp
+        else -> 96.dp
+    }
+    ScreenEnter(screenKey) {
+        when {
+            r != null && r.startsWith("med:") -> {
+                val (_, memberId, medId) = r.split(":", limit = 3)
+                BackHandler { route = null }
+                MedEditor(
+                    vm = vm, data = data, memberId = memberId,
+                    medId = medId.takeIf { it != "new" },
+                    onClose = { route = null },
+                )
+            }
+            r != null && r.startsWith("member:") -> {
+                val id = r.removePrefix("member:")
+                BackHandler { route = null }
+                MemberEditor(
+                    vm = vm, data = data, memberId = id.takeIf { it != "new" },
+                    onClose = { route = null },
+                    onSaved = { saved, isNew -> route = null; if (isNew) { tab = Tab.FAMILY; memberPage = saved } },
+                    onDeleted = { route = null; memberPage = null },
+                )
+            }
+            r == "share:start" -> {
+                BackHandler { route = null }
+                StartFamilyScreen(vm, data, onBack = { route = null }, onDone = { inv -> route = null; tab = Tab.FAMILY; invite = inv })
+            }
+            r == "share:join" -> {
+                BackHandler { route = null }
+                JoinFamilyScreen(vm, data, onBack = { route = null }, onJoined = {
+                    route = null; tab = Tab.TODAY; memberPage = null
+                    Snack.show("가족과 함께 보기 시작했어요")
+                    askWho = true
+                })
+            }
+            r != null && r.startsWith("set:") -> {
+                BackHandler { route = null }
+                val back = { route = null }
+                when (r.removePrefix("set:")) {
+                    "display" -> DisplayScreen(vm, data, back)
+                    "style" -> StyleScreen(vm, data, back)
+                    "names" -> NameListScreen(vm, data, back)
+                    else -> AboutScreen(vm, data, back)
+                }
+            }
+            memberPage != null && tab == Tab.FAMILY && data.members.any { it.id == memberPage } -> {
+                BackHandler { memberPage = null }
+                holder.SaveableStateProvider("page:$memberPage") {
+                    MemberPage(
+                        vm = vm, data = data, memberId = memberPage!!,
+                        onBack = { memberPage = null },
+                        onEditMember = { route = "member:$it" },
+                        onEditMed = { m, med -> route = "med:$m:${med ?: "new"}" },
+                    )
+                }
+            }
+            welcome -> {
+                Welcome(
+                    onAdd = { route = "member:new" },
+                    onSample = { vm.loadSample(); Snack.show("예시 가족을 넣었어요") },
+                    onJoin = if (vm.cloudAvailable) ({ route = "share:join" }) else null,
+                    onTextSize = { route = "set:display" },
+                )
+            }
+            else -> {
+                if (tab != Tab.TODAY) BackHandler { tab = Tab.TODAY }
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f)) { holder.SaveableStateProvider("tab:${tab.name}") {
+                        when (tab) {
+                            Tab.TODAY -> TodayScreen(
+                                vm, data,
+                                onAddFamily = { route = "member:new" },
+                                onOpenSettings = { tab = Tab.SETTINGS },
+                                onOpenFamily = { tab = Tab.FAMILY; memberPage = null },
+                                onPickWho = { askWho = true },
+                            )
+                            Tab.HISTORY -> HistoryScreen(vm, data)
+                            Tab.FAMILY -> FamilyScreen(
+                                vm, data,
+                                onOpenMember = { memberPage = it },
+                                onAddMember = { route = "member:new" },
+                                onStartShare = { route = "share:start" },
+                                onJoin = { route = "share:join" },
+                                onPickWho = { askWho = true },
+                                onInvite = { invite = it },
+                            )
+                            Tab.SETTINGS -> SettingsScreen(vm, data, onOpen = { route = "set:$it" })
+                        }
+                    } }
+                    BottomBar(tab) { t ->
+                        if (t == tab && t == Tab.FAMILY) memberPage = null
+                        tab = t; memberPage = null
                     }
                 }
-                BottomBar(tab) { tab = it; memberPage = null }
             }
         }
     }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        SnackHost(bottom = snackBottom)
+    }
+
+    if (askWho && data.family != null) {
+        WhoAmIDialog(data, onDismiss = { askWho = false }) { id ->
+            vm.setMe(id)
+            askWho = false
+            data.members.firstOrNull { it.id == id }?.let { Snack.show("이 휴대폰은 ${it.name}${josaEulReul(it.name).let { j -> if (j == "을") "이에요" else "예요" }}") }
+        }
+    }
+    invite?.let { inv -> InviteDialog(inv) { invite = null } }
 }
 
-/**
- * 앱 안 짧은 안내(스낵바, v0.7). 시스템 Toast는 앱 글꼴·글자 크기를 따르지 않아 바꿨다.
- * 아래 탭 위에 떠서 4초 뒤 사라진다. TalkBack은 내용을 바로 읽는다(liveRegion).
- */
+/** 화면이 바뀔 때 살짝 옆에서 밀려 들어오며 나타난다 (프레임 기반 220ms) */
 @Composable
-private fun AppNotices(modifier: Modifier = Modifier) {
-    val p = pal()
-    var msg by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        Cloud.notices.collect { m ->
-            msg = m
-        }
+private fun ScreenEnter(key: String, content: @Composable () -> Unit) {
+    val prog = remember { mutableFloatStateOf(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        if (first) { first = false; return@LaunchedEffect }
+        frameProgress(220) { prog.floatValue = easeOutCubic(it) }
     }
-    LaunchedEffect(msg) {
-        if (msg != null) {
-            kotlinx.coroutines.delay(4000)
-            msg = null
-        }
-    }
-    val m = msg ?: return
-    Row(
-        modifier
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Look.cardRadius(look()).coerceAtLeast(8.dp)))
-            .background(p.ink)
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(m, style = MaterialTheme.typography.bodyMedium, color = p.paper, modifier = Modifier.weight(1f))
-        Text(
-            "닫기", style = MaterialTheme.typography.labelLarge, color = p.paper,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button) { msg = null }
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-        )
-    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val v = prog.floatValue
+                alpha = 0.4f + 0.6f * v
+                translationX = (1f - v) * 24.dp.toPx()
+            }
+    ) { content() }
 }
 
 /**

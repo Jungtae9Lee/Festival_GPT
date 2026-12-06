@@ -47,6 +47,17 @@ object AppIcons {
         "M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.4-5.3 3.6-8.3.9 1.6 1.8 2.5 2.9 2.9C12.4 6.8 13.4 4.4 15 3c.3 3.3 3.5 5.6 3.5 10.8 0 4.4-2.6 7.2-6.5 7.2z",
     )
 
+    // v0.9
+    val TextSize = line("text_size", "M3 18L8 6l5 12M4.8 14h6.4M14.5 18l3-7.5 3 7.5M15.6 15.5h3.8")
+    val Copy = line("copy", "M9 8.5A1.5 1.5 0 0 1 10.5 7h8A1.5 1.5 0 0 1 20 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 9 18.5zM15 4H5.5A1.5 1.5 0 0 0 4 5.5V15")
+    val Info = line("info", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.6v.4", 2f)
+    val Lock = line("lock", "M6.5 11h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-6A1.5 1.5 0 0 1 6.5 11zM8.5 11V8a3.5 3.5 0 0 1 7 0v3")
+    val Layout = line("layout", "M5 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM14 4h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM14 13h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z")
+    val Key = line("key", "M8 16a4 4 0 1 1 3.6-5.7H20v3h-2v2.2h-3v-2.2h-3.4A4 4 0 0 1 8 16zM7 12h.01", 1.8f)
+    val Logout = line("logout", "M10 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H10M15 8l4 4-4 4M19 12H9.5")
+    val Tag = line("tag", "M4 12.2V5.5A1.5 1.5 0 0 1 5.5 4h6.7l8 8-8.2 8.2zM8.5 8.5h.01", 1.8f)
+    val Wifi = line("wifi_off", "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.2-2.4M19 12.9a10 10 0 0 0-3-1.9M2 9.3a14.5 14.5 0 0 1 4.2-2.6M22 9.3A14.5 14.5 0 0 0 11 5.6M12 20h.01")
+
     /**
      * 가족 추가: Google Material Symbols Rounded `person_add` (weight 400, fill 0, 24px) 원본 경로 그대로.
      * https://github.com/google/material-design-icons · Apache License 2.0 (`licenses/MaterialSymbols-Apache-2.0.txt`).

@@ -9,6 +9,16 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.invisibleToUser
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
@@ -30,6 +40,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -155,52 +166,15 @@ fun Avatar(member: Member, size: Dp = 40.dp, modifier: Modifier = Modifier) {
     }
 }
 
-/** 주 버튼: 주색 면, 56dp. 모양은 스타일(알약형 / 반경 8 / 진한 알약형) */
+/** 주 버튼 (v0.9: [AppButton] 주 채움 L) */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val p = pal()
-    Box(
-        modifier
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(Look.buttonShape(look()))
-            .background(if (enabled) p.primary else p.paper3)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (enabled) p.onPrimary else p.ink4, textAlign = TextAlign.Center,
-        )
-    }
-}
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) =
+    AppButton(text, onClick, modifier, kind = BtnKind.PRIMARY, enabled = enabled, loading = loading)
 
-/** 보조 버튼: 회색 면(테두리 없음). 주 버튼 옆에 나란히 둘 때만 쓴다. */
+/** 보조 버튼 (v0.9: [AppButton] 회색 면 L) */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null) {
-    val p = pal()
-    val c = color ?: p.ink2
-    val shape = Look.buttonShape(look())
-    Row(
-        modifier
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(shape)
-            .then(
-                if (look() == AppStyle.OUTLINED) Modifier.background(p.surface).border(1.dp, p.outline, shape)
-                else Modifier.background(p.paper2)
-            )
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        if (icon != null) {
-            Icon(icon, null, tint = c, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = c)
-    }
-}
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null) =
+    AppButton(text, onClick, modifier, kind = BtnKind.SECONDARY, icon = icon)
 
 /** 글자 버튼: 보조 동작(나중에, 코드로 참여, 공유 끄기…). 누르는 곳은 48dp 이상. */
 @Composable
@@ -227,26 +201,17 @@ fun TextAction(
     }
 }
 
-/** 작은 버튼(줄 오른쪽 '허용' 등): 옅은 초록 면 + 초록 글자 */
+/** 작은 버튼(줄 오른쪽 '허용' 등): 옅은 초록 면 S */
 @Composable
-fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val p = pal()
-    Box(
-        modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(Look.chipShape(look()))
-            .background(p.accentSoft)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = p.onSelected)
-    }
-}
+fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, a11y: String? = null) =
+    AppButton(text, onClick, modifier, kind = BtnKind.WEAK, size = BtnSize.S, a11y = a11y)
 
 /**
- * 입력창: 위에 굵은 이름표, 아래 옅은 회색 면(모서리 10, 높이 56). 테두리 없이, 누르고 있을 때만 초록 테두리.
- * 기본 Material 윤곽선 입력창 대신 쓴다.
+ * 입력창 (v0.9, 토스 TextField box): 위에 이름표, 면(높이 56) 안 글자, 아래 도움말 또는 오류 문구.
+ *  - 누르고 있으면 주색 테두리, 오류면 빨간 테두리 + 빨간 문구(TalkBack 오류 정보)
+ *  - 글자가 있고 포커스가 있으면 오른쪽 지우기(X)
+ *  - [maxLength]를 주면 오른쪽 아래 글자 수
+ *  - [imeAction]·[onImeAction]으로 키보드 '다음/완료' 동작, [autoFocus]면 화면이 열릴 때 키보드를 띄운다
  */
 @Composable
 fun AppTextField(
@@ -255,34 +220,65 @@ fun AppTextField(
     modifier: Modifier = Modifier,
     label: String? = null,
     placeholder: String? = null,
+    helper: String? = null,
+    error: String? = null,
+    maxLength: Int? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onImeAction: (() -> Unit)? = null,
+    autoFocus: Boolean = false,
+    focusRequester: FocusRequester? = null,
+    clearable: Boolean = true,
 ) {
     val p = pal()
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val fr = focusRequester ?: remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (autoFocus) {
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(320) // 화면·시트가 다 올라온 뒤
+            runCatching { fr.requestFocus() }
+            keyboard?.show()
+        }
+    }
     Column(modifier) {
         if (label != null) {
-            Text(label, style = MaterialTheme.typography.titleSmall, color = p.ink2)
-            Spacer(Modifier.height(8.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall, color = if (error != null) p.danger else p.ink2)
+            Spacer(Modifier.height(Space.s))
         }
         BasicTextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = { v -> onValueChange(if (maxLength != null) v.take(maxLength) else v) },
             singleLine = true,
             textStyle = textStyle.copy(color = p.ink),
             cursorBrush = SolidColor(p.accent),
             keyboardOptions = keyboardOptions,
+            keyboardActions = KeyboardActions(
+                onDone = { if (onImeAction != null) onImeAction() else keyboard?.hide() },
+                onNext = { onImeAction?.invoke() },
+                onGo = { onImeAction?.invoke() },
+                onSearch = { onImeAction?.invoke() },
+            ),
             interactionSource = interaction,
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { if (label != null) contentDescription = label },
+                .focusRequester(fr)
+                .semantics {
+                    if (label != null) contentDescription = label
+                    if (error != null) error(error)
+                },
             decorationBox = { inner ->
                 // 둥근 카드: 반경 12 채운 면 / 정돈된 칸: 반경 8, 1dp 테두리 / 또렷한 목록: 반경 4 채운 면 + 하단 경계
                 val s = look()
                 val shape = RoundedCornerShape(Look.inputRadius(s))
-                val edge = if (focused) p.accent else p.outline
-                Box(
+                val edge = when {
+                    error != null -> p.danger
+                    focused -> p.accent
+                    else -> p.outline
+                }
+                val strong = focused || error != null
+                Row(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
@@ -290,25 +286,61 @@ fun AppTextField(
                         .background(if (s == AppStyle.OUTLINED) p.surface else p.paper2)
                         .then(
                             when {
-                                s == AppStyle.OUTLINED -> Modifier.border(if (focused) 2.dp else 1.dp, edge, shape)
+                                s == AppStyle.OUTLINED -> Modifier.border(if (strong) 2.dp else 1.dp, edge, shape)
                                 s == AppStyle.BOLD -> Modifier.drawBehind {
-                                    val w = (if (focused) 2.dp else 1.dp).toPx()
+                                    val w = (if (strong) 2.dp else 1.dp).toPx()
                                     drawRect(edge, Offset(0f, size.height - w), Size(size.width, w))
                                 }
-                                focused -> Modifier.border(1.5.dp, p.accent, shape)
+                                strong -> Modifier.border(1.5.dp, edge, shape)
                                 else -> Modifier
                             }
                         )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    contentAlignment = if (textStyle.textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart,
+                        .padding(start = Space.l, end = if (clearable) Space.xs else Space.l),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (value.isEmpty() && placeholder != null) {
-                        Text(placeholder, style = textStyle, color = p.ink4)
+                    Box(
+                        Modifier.weight(1f).padding(vertical = 14.dp),
+                        contentAlignment = if (textStyle.textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart,
+                    ) {
+                        if (value.isEmpty() && placeholder != null) {
+                            Text(placeholder, style = textStyle, color = p.ink4, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        inner()
                     }
-                    inner()
+                    if (clearable) {
+                        val show = value.isNotEmpty() && focused
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .alpha(if (show) 1f else 0f)
+                                .clip(CircleShape)
+                                .then(if (show) Modifier.clickable(role = Role.Button, onClickLabel = "지우기") { onValueChange("") } else Modifier)
+                                .semantics { if (show) contentDescription = "${label ?: "입력"} 지우기" else invisibleToUser() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(Modifier.size(20.dp).clip(CircleShape).background(p.ink4), contentAlignment = Alignment.Center) {
+                                Icon(AppIcons.Close, null, tint = p.surface, modifier = Modifier.size(12.dp))
+                            }
+                        }
+                    }
                 }
             },
         )
+        val bottomText = error ?: helper
+        if (bottomText != null || (maxLength != null && (label != null || focused))) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp)) {
+                Text(
+                    bottomText ?: "", style = MaterialTheme.typography.bodySmall,
+                    color = if (error != null) p.danger else p.ink3, modifier = Modifier.weight(1f),
+                )
+                if (maxLength != null && focused) {
+                    Text(
+                        "${value.length}/$maxLength", style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = p.ink4, modifier = Modifier.padding(start = Space.s).clearAndSetSemantics {},
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -356,10 +388,11 @@ fun SubTopBar(title: String, onBack: () -> Unit, divider: Boolean = false, actio
             IconAction(AppIcons.Back, "뒤로", onBack)
             Text(
                 title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 4.dp),
+                    .padding(start = 4.dp)
+                    .semantics { heading() },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -406,14 +439,7 @@ fun Rule(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = pal().ink,
-        modifier = modifier.padding(start = ScreenPad, end = ScreenPad, top = 24.dp, bottom = 8.dp),
-    )
-}
+fun SectionLabel(text: String, modifier: Modifier = Modifier) = ListHeader(text, modifier)
 
 /** 선택 칩(모서리 10). 선택되면 옅은 초록 면 + 초록 테두리·글자, 아니면 회색 면. [color]를 주면 그 색 점을 앞에 찍는다(가족 고르기). */
 @Composable
@@ -515,14 +541,16 @@ fun UndoBar(message: String, onUndo: () -> Unit, onClose: () -> Unit, modifier: 
     }
 }
 
+/** 스위치 줄 (v0.9): 줄 전체가 하나의 스위치(TalkBack 한 번에 읽음), 최소 64dp */
 @Composable
-fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean) -> Unit, hPad: Dp = ScreenPad) {
     val p = pal()
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Switch) { onChange(!checked) }
-            .padding(horizontal = ScreenPad, vertical = 16.dp),
+            .heightIn(min = 64.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = hPad, vertical = Space.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -532,63 +560,63 @@ fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean
                 Text(desc, style = MaterialTheme.typography.bodyMedium, color = p.ink3)
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Space.m))
         Switch(
             checked = checked,
-            onCheckedChange = onChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = p.accent, checkedThumbColor = p.face, checkedBorderColor = p.accent,
-                uncheckedTrackColor = p.line, uncheckedBorderColor = p.line, uncheckedThumbColor = p.face,
+                uncheckedTrackColor = p.paper3, uncheckedBorderColor = p.line, uncheckedThumbColor = p.face,
             ),
         )
     }
 }
 
+/** 시각 고르기 (v0.9: 가운데 대화상자 → 바텀시트, 아래 '닫기 / 저장' 버튼) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    val p = pal()
+fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, sub: String? = null, confirm: String = "저장", onPick: (Int) -> Unit) {
     val state = rememberTimePickerState(initialMinute / 60, initialMinute % 60, is24Hour = false)
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = {
-            TimePicker(
-                state = state,
-                colors = TimePickerDefaults.colors(
-                    clockDialColor = p.paper2,
-                    selectorColor = p.accent,
-                    timeSelectorSelectedContainerColor = p.accentSoft2,
-                    periodSelectorSelectedContainerColor = p.accentSoft2,
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) {
-                Text("확인", style = MaterialTheme.typography.labelLarge, color = p.accentText)
+    AppBottomSheet(
+        onDismiss = onDismiss, title = title, sub = sub,
+        actions = { sheet ->
+            SheetActions {
+                AppButton("닫기", { sheet.close() }, Modifier.weight(1f), kind = BtnKind.SECONDARY)
+                AppButton(confirm, { sheet.close { onPick(state.hour * 60 + state.minute) } }, Modifier.weight(2f))
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) }
-        },
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = Space.xxl), contentAlignment = Alignment.Center) {
+            AppTimePicker(state)
+        }
+    }
+}
+
+/** 앱 색으로 칠한 M3 시계 고르기 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppTimePicker(state: androidx.compose.material3.TimePickerState) {
+    val p = pal()
+    TimePicker(
+        state = state,
+        colors = TimePickerDefaults.colors(
+            clockDialColor = p.paper2,
+            selectorColor = p.accent,
+            clockDialSelectedContentColor = p.onAccent,
+            containerColor = p.surface,
+            timeSelectorSelectedContainerColor = p.accentSoft,
+            timeSelectorSelectedContentColor = p.onSelected,
+            periodSelectorSelectedContainerColor = p.accentSoft,
+            periodSelectorSelectedContentColor = p.onSelected,
+            periodSelectorBorderColor = p.outline,
+        ),
     )
 }
 
+/** 확인 대화상자 (v0.9: [AppDialog]). 되돌릴 수 없는 동작에만. */
 @Composable
-fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    val p = pal()
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
-        text = { Text(body, style = MaterialTheme.typography.bodyLarge, color = p.ink2) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirm, style = MaterialTheme.typography.labelLarge, color = p.danger) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) }
-        },
-    )
-}
+fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit, danger: Boolean = true) =
+    AppDialog(title, body, confirm, onDismiss, onConfirm, danger = danger)
 
 /**
  * 앱 공통 대화상자 (v0.7). M3 AlertDialog와 같지만, 대화상자 창 안에서도 앱 글자 크기가 그대로 적용되게

@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,148 +65,330 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Density
 
+/**
+ * 설정 (v0.9): 한 화면에 다 늘어놓던 것을 토스·iOS 설정처럼 묶음 목록으로.
+ * 자주 바꾸지 않는 것(글자·글꼴, 스타일, 약 이름, 앱 정보)은 하위 화면으로 들어간다.
+ */
 @Composable
-fun SettingsScreen(vm: AppViewModel, data: AppData) {
+fun SettingsScreen(vm: AppViewModel, data: AppData, onOpen: (String) -> Unit) {
     val p = pal()
     val ctx = LocalContext.current
     val s = data.settings
     val perm = rememberPermState()
     val requestNotif = rememberNotificationRequester()
     var editingSlot by rememberSaveable { mutableStateOf<String?>(null) }
+    val st = look()
+    val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        ScreenTitle("설정")
-
-        SectionLabel("보기")
-        DisplaySettings(s.textSize, s.font, s.style,
-            onSize = { v -> vm.setSettings { it.copy(textSize = v) } },
-            onFont = { v -> vm.setSettings { it.copy(font = v) } },
-            onStyle = { v -> vm.setSettings { it.copy(style = v) } },
-        )
-
-        SectionGap(Modifier.padding(top = 12.dp))
-        SectionLabel("알림")
-        SwitchRow(
-            "복용 시간 알림",
-            "먹을 시각이 되면 가족별로 알려 줘요. 알림에서 바로 '먹었음'을 누를 수 있어요.",
-            s.reminders,
-        ) { v -> vm.setSettings { it.copy(reminders = v) } }
-        if (s.reminders && data.family != null) {
-            SwitchRow(
-                "내 것만 알림",
-                data.me?.let { "가족 공유 중이에요. 켜면 이 휴대폰에서는 ${it.name} 것만 알려요." }
-                    ?: "가족 공유 중이에요. 가족 화면에서 '이 휴대폰은 누구'를 먼저 골라 주세요.",
-                s.remindMineOnly,
-            ) { v -> vm.setSettings { it.copy(remindMineOnly = v) } }
-        }
-        if (s.reminders) {
-            PermissionRow(
-                "알림 표시 권한",
-                perm.notifications,
-                "복용 시각에 알림을 띄우려면 필요해요. 다른 용도로는 쓰지 않아요.",
-                "허용",
-            ) { if (!perm.notifications) requestNotif() else openNotificationSettings(ctx) }
-            PermissionRow(
-                "정확한 시각 알림 (알람 및 리마인더)",
-                perm.exact,
-                "정해 둔 시각에 딱 맞춰 울리게 해요. 허용하지 않으면 휴대폰이 절전 중일 때 몇 분 늦을 수 있어요.",
-                "허용",
-            ) { openExactAlarmSettings(ctx) }
-            Text(
-                "휴대폰을 껐다 켜도 알림은 다시 맞춰져요.",
-                style = MaterialTheme.typography.bodySmall, color = p.ink3,
-                modifier = Modifier.padding(horizontal = ScreenPad, vertical = 4.dp),
-            )
-        }
-
-        SectionGap(Modifier.padding(top = 12.dp))
-        SectionLabel("우리 집 시간대")
-        Text(
-            "약을 '아침'으로 등록하면 아래 시각에 알려요.",
-            style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-            modifier = Modifier.padding(horizontal = ScreenPad),
-        )
-        Slot.entries.forEach { slot ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button) { editingSlot = slot.name }
-                    .padding(horizontal = ScreenPad),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(slot.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(formatClock(s.slotMinute(slot)), style = MaterialTheme.typography.titleMedium, color = p.accentText)
+    TabPage(title = "설정") {
+        item(key = "view") {
+            ListHeader("보기", Modifier.padding(top = 0.dp))
+            StyleCard(inner = false) {
+                // 큰 글자에서는 값을 제목 아래로 내려 제목이 꺾이지 않게
+                val big = LocalBigText.current
+                val sizeFont = "${s.textSize.label} · ${s.font.label}"
+                ListRow(
+                    "글자 크기와 글꼴",
+                    sub = if (big) sizeFont else null,
+                    leading = { IconBadge(AppIcons.TextSize, 40.dp, bg = p.paper2, tint = p.ink2) },
+                    trailing = { if (big) Chevron() else RowValue(sizeFont) },
+                    onClick = { onOpen("display") }, hPad = rowPad,
+                )
+                RowDivider(rowPad)
+                ListRow(
+                    "스타일",
+                    sub = if (big) s.style.label else null,
+                    leading = { IconBadge(AppIcons.Layout, 40.dp, bg = p.paper2, tint = p.ink2) },
+                    trailing = { if (big) Chevron() else RowValue(s.style.label) },
+                    onClick = { onOpen("style") }, hPad = rowPad,
+                )
             }
         }
-
-        SectionGap(Modifier.padding(top = 12.dp))
-        SectionLabel("약 이름 목록")
-        NameListSettings(s, onRestore = vm::restoreName, onRestorePresets = vm::restorePresetNames)
-
-        SectionGap(Modifier.padding(top = 12.dp))
-        SectionLabel("앱 정보")
-        Column(Modifier.padding(horizontal = ScreenPad)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ctx.getString(R.string.app_name), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = p.ink2)
+        item(key = "alarm") {
+            ListHeader("알림")
+            StyleCard(inner = false) {
+                SwitchRow(
+                    "복용 시간 알림",
+                    "알림에서 바로 '먹었음'을 누를 수 있어요.",
+                    s.reminders,
+                    onChange = { v -> vm.setSettings { it.copy(reminders = v) } },
+                    hPad = rowPad,
+                )
+                if (s.reminders && data.family != null) {
+                    RowDivider(rowPad)
+                    SwitchRow(
+                        "내 것만 알림",
+                        data.me?.let { "이 휴대폰에서는 ${it.name} 것만 알려요." }
+                            ?: "가족 화면에서 '이 휴대폰은 누구'를 먼저 골라 주세요.",
+                        s.remindMineOnly,
+                        onChange = { v -> vm.setSettings { it.copy(remindMineOnly = v) } },
+                        hPad = rowPad,
+                    )
+                }
+                if (s.reminders) {
+                    RowDivider(rowPad)
+                    PermissionRow(
+                        "알림 표시", perm.notifications,
+                        if (perm.notifications) "허용했어요" else "허용해야 알림이 떠요",
+                        hPad = rowPad,
+                    ) { if (!perm.notifications) requestNotif() else openNotificationSettings(ctx) }
+                    RowDivider(rowPad)
+                    PermissionRow(
+                        "정확한 시각에 울리기", perm.exact,
+                        if (perm.exact) "허용했어요" else "허용하지 않으면 절전 중에 몇 분 늦을 수 있어요",
+                        hPad = rowPad,
+                    ) { openExactAlarmSettings(ctx) }
+                }
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (data.family != null)
-                    "가족 공유 중이에요. 가족·약·복용 기록은 Google Firebase(Cloud Firestore)에 저장되고, " +
-                        "초대 코드로 들어온 가족 휴대폰만 읽고 쓸 수 있어요. 로그인 정보는 받지 않아요(익명 로그인). 광고에 쓰지 않아요."
-                else
-                    "모든 기록은 이 휴대폰 안에만 저장돼요. 서버로 보내거나 광고에 쓰지 않아요. " +
-                        "앱을 지우면 기록도 함께 지워져요.",
-                style = MaterialTheme.typography.bodyMedium, color = p.ink2,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "이 앱은 복용 기록과 알림을 돕는 도구예요. 약에 대한 안내는 처방받은 대로 따라 주세요.",
-                style = MaterialTheme.typography.bodyMedium, color = p.ink2,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (vm.cloudAvailable) "여러 휴대폰에서 함께 보려면 '가족' 화면에서 가족 공유를 켜세요."
-                else "이 앱에는 가족 공유 설정이 없어 이 휴대폰 안에서만 동작해요. '오늘' 화면의 공유 버튼으로 가족 단톡방에 현황을 보낼 수 있어요.",
-                style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이 디자인 시스템을 바탕으로, 스타일 3종은 엑시 위젯의 스타일 고르기 방식을 참고했어요.\n" +
-                    "가족 얼굴 그림: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n" +
-                    "글꼴: 모두 SIL Open Font License 1.1 — Pretendard(길형진), Noto Sans KR(Google·Adobe), " +
-                    "나눔고딕(NAVER), 고운돋움(류양희), 주아(우아한형제들). 본고딕·고운돋움·주아는 앱 크기를 줄이려고 " +
-                    "자주 쓰는 한글 2,350자만 남겼고, 없는 글자는 휴대폰 글꼴로 보여요.\n" +
-                    "가족 추가 아이콘: Google Material Symbols (Apache License 2.0)",
-                style = MaterialTheme.typography.bodySmall, color = p.ink3,
-            )
-            Spacer(Modifier.height(32.dp))
+            if (s.reminders) {
+                Text(
+                    "휴대폰을 껐다 켜도 알림은 다시 맞춰져요.",
+                    style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                    modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
+                )
+            }
         }
+        item(key = "slots") {
+            ListHeader("우리 집 시간대")
+            StyleCard(inner = false) {
+                Slot.entries.forEachIndexed { i, slot ->
+                    if (i > 0) RowDivider(rowPad)
+                    ListRow(
+                        slot.label,
+                        trailing = { RowValue(formatClock(s.slotMinute(slot)), color = p.accentText) },
+                        onClick = { editingSlot = slot.name }, onClickLabel = "${slot.label} 시각 바꾸기",
+                        hPad = rowPad, minHeight = 56.dp,
+                    )
+                }
+            }
+            Text(
+                "약을 '아침'으로 등록하면 위 시각에 알려 드려요.",
+                style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
+            )
+        }
+        item(key = "etc") {
+            ListHeader("기타")
+            StyleCard(inner = false) {
+                val hidden = s.hiddenNames.size
+                ListRow(
+                    "약 이름 빠른 선택",
+                    leading = { IconBadge(AppIcons.Tag, 40.dp, bg = p.paper2, tint = p.ink2) },
+                    trailing = { RowValue(if (hidden > 0) "뺀 이름 ${hidden}개" else "") },
+                    onClick = { onOpen("names") }, hPad = rowPad,
+                )
+                RowDivider(rowPad)
+                ListRow(
+                    "앱 정보",
+                    leading = { IconBadge(AppIcons.Info, 40.dp, bg = p.paper2, tint = p.ink2) },
+                    trailing = { RowValue("v${BuildConfig.VERSION_NAME}") },
+                    onClick = { onOpen("about") }, hPad = rowPad,
+                )
+            }
+        }
+        item(key = "end") { Spacer(Modifier.height(Space.xxxl)) }
     }
 
     editingSlot?.let { name ->
         val slot = Slot.valueOf(name)
-        TimePickDialog(s.slotMinute(slot), "${slot.label} 시각", onDismiss = { editingSlot = null }) { m ->
+        TimePickDialog(
+            s.slotMinute(slot), "${slot.label} 시각",
+            sub = "'${slot.label}'으로 등록한 약을 이 시각에 알려 드려요.",
+            onDismiss = { editingSlot = null },
+        ) { m ->
             editingSlot = null
             vm.setSettings { SlotDefaults.set(it, slot, m) }
+            Snack.show("${slot.label} 시각을 ${formatClock(m)}로 바꿨어요")
         }
     }
 }
 
+/** 설정 하위 화면 틀: 뒤로 + 제목, 스크롤 */
+@Composable
+private fun SettingsSub(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize()) {
+        SubTopBar(title, onBack, divider = scroll.value > 0)
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            content()
+            Spacer(Modifier.height(Space.xxxl))
+            Spacer(Modifier.navigationBarsPadding())
+        }
+    }
+}
+
+@Composable
+fun DisplayScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
+    SettingsSub("글자 크기와 글꼴", onBack) {
+        DisplaySettings(
+            data.settings.textSize, data.settings.font,
+            onSize = { v -> vm.setSettings { it.copy(textSize = v) } },
+            onFont = { v -> vm.setSettings { it.copy(font = v) } },
+        )
+    }
+}
+
+@Composable
+fun StyleScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
+    val p = pal()
+    SettingsSub("스타일", onBack) {
+        Text(
+            "색은 그대로고, 카드 모양과 글자 굵기가 바뀌어요.",
+            style = MaterialTheme.typography.bodyLarge, color = p.ink3,
+            modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
+        )
+        Column(
+            Modifier
+                .padding(horizontal = ScreenPad)
+                .padding(top = Space.s)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(if (look() == AppStyle.BOLD) 0.dp else 12.dp),
+        ) {
+            AppStyle.entries.forEachIndexed { i, st ->
+                if (i > 0 && look() == AppStyle.BOLD) Rule()
+                StyleOption(st, st == data.settings.style) { vm.setSettings { it.copy(style = st) } }
+            }
+        }
+        Text(
+            "이 휴대폰에만 저장돼요. 가족 휴대폰은 바뀌지 않아요.",
+            style = MaterialTheme.typography.bodySmall, color = p.ink3,
+            modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.m),
+        )
+    }
+}
+
+@Composable
+fun NameListScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
+    val p = pal()
+    val s = data.settings
+    val hidden = s.hiddenNames.sortedWith(compareBy({ it !in NameChips.PRESETS }, { NameChips.PRESETS.indexOf(it) }, { it }))
+    val custom = s.customNames.filter { it !in s.hiddenNames }
+    val st = look()
+    val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+    SettingsSub("약 이름 빠른 선택", onBack) {
+        Text(
+            "약을 추가할 때 눌러서 고르는 이름이에요. 직접 적은 이름은 저절로 들어가요. 이미 등록한 약은 바뀌지 않아요.",
+            style = MaterialTheme.typography.bodyLarge, color = p.ink3,
+            modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
+        )
+        if (custom.isNotEmpty()) {
+            ListHeader("직접 추가한 이름")
+            Text(
+                custom.joinToString(", "),
+                style = MaterialTheme.typography.bodyLarge, color = p.ink2,
+                modifier = Modifier.padding(horizontal = ScreenPad),
+            )
+        }
+        ListHeader("뺀 이름", trailing = {
+            if (hidden.any { it in NameChips.PRESETS }) {
+                TextAction("기본 목록 되돌리기", { vm.restorePresetNames(); Snack.show("기본 이름을 되살렸어요") }, color = p.accentText)
+            }
+        })
+        if (hidden.isEmpty()) {
+            EmptyState(AppIcons.Tag, "뺀 이름이 없어요", "약 추가 화면에서 이름 옆 X를 누르면 여기로 옮겨져요.")
+        } else {
+            StyleCard(inner = false) {
+                hidden.forEachIndexed { i, n ->
+                    if (i > 0) RowDivider(rowPad)
+                    ListRow(
+                        n,
+                        sub = if (n in NameChips.PRESETS) "기본 이름" else "직접 추가한 이름",
+                        trailing = { SmallButton("되살리기", { vm.restoreName(n); Snack.show("${n}${josaEulReul(n)} 되살렸어요") }, a11y = "$n 되살리기") },
+                        hPad = rowPad, minHeight = 64.dp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
+    val p = pal()
+    val ctx = LocalContext.current
+    val st = look()
+    val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+    SettingsSub("앱 정보", onBack) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = Space.xxl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            IconBadge(AppIcons.Pill, 72.dp)
+            Spacer(Modifier.height(Space.m))
+            Text(ctx.getString(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+            Text("버전 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
+        }
+        ListHeader("내 정보는 어디에 있나요")
+        AboutBlock(
+            AppIcons.Lock,
+            if (data.family != null)
+                "가족 공유 중이에요. 가족·약·복약 기록은 Google Firebase(Cloud Firestore)에 저장되고, 초대 코드로 들어온 가족 휴대폰만 읽고 쓸 수 있어요. 로그인 정보는 받지 않아요(익명 로그인). 광고에 쓰지 않아요."
+            else
+                "모든 기록은 이 휴대폰 안에만 저장돼요. 서버로 보내거나 광고에 쓰지 않아요. 앱을 지우면 기록도 함께 지워져요.",
+        )
+        AboutBlock(
+            AppIcons.Info,
+            "이 앱은 복약 기록과 알림을 돕는 도구예요. 약은 처방받은 대로 드세요.",
+        )
+        if (!vm.cloudAvailable) {
+            AboutBlock(AppIcons.People, "이 앱에는 가족 공유 설정이 없어 이 휴대폰 안에서만 동작해요. 오늘 화면의 보내기 버튼으로 가족 단톡방에 현황을 보낼 수 있어요.")
+        }
+        ListHeader("만든 재료")
+        StyleCard(inner = false) {
+            Column(Modifier.padding(horizontal = rowPad, vertical = Space.m)) {
+                Text(
+                    "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이·토스 디자인 시스템을 바탕으로, 스타일 3종은 엑시 위젯의 스타일 고르기 방식을 참고했어요.\n\n" +
+                        "가족 얼굴 그림: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n\n" +
+                        "글꼴: 모두 SIL Open Font License 1.1 — Pretendard(길형진), Noto Sans KR(Google·Adobe), " +
+                        "나눔고딕(NAVER), 고운돋움(류양희), 주아(우아한형제들). 본고딕·고운돋움·주아는 앱 크기를 줄이려고 " +
+                        "자주 쓰는 한글 2,350자만 남겼고, 없는 글자는 휴대폰 글꼴로 보여요.\n\n" +
+                        "아이콘: Google Material Symbols (Apache License 2.0)",
+                    style = MaterialTheme.typography.bodyMedium, color = p.ink2,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutBlock(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    val p = pal()
+    Row(Modifier.padding(horizontal = ScreenPad, vertical = Space.s), verticalAlignment = Alignment.Top) {
+        Icon(icon, null, tint = p.ink3, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+        Spacer(Modifier.width(Space.m))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = p.ink2, modifier = Modifier.weight(1f))
+    }
+}
+
+/** 권한 한 줄: 상태를 부제로, 허용 안 됐으면 오른쪽 '허용' 작은 버튼, 허용됐으면 초록 '허용됨' */
+@Composable
+private fun PermissionRow(title: String, granted: Boolean, sub: String, hPad: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    val p = pal()
+    ListRow(
+        title, sub = sub,
+        trailing = {
+            if (granted) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Check, null, tint = p.accentText, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Space.xs))
+                    Text("허용됨", style = MaterialTheme.typography.labelLarge, color = p.accentText)
+                }
+            } else SmallButton("허용", onClick, a11y = "$title 허용")
+        },
+        onClick = if (granted) onClick else null,
+        onClickLabel = "알림 설정 열기",
+        hPad = hPad,
+    )
+}
+
 /**
- * 보기 설정 (v0.7): 글자 크기 슬라이더 · 글꼴 드롭다운 · 미리보기 · 스타일 3종.
+ * 글자 크기 슬라이더 · 글꼴 드롭다운 · 미리보기 (v0.9부터 '글자 크기와 글꼴' 하위 화면).
  * 모두 이 휴대폰에만 저장된다(가족 공유 데이터 아님).
  */
 @Composable
 private fun DisplaySettings(
-    size: TextSize, font: AppFont, style: AppStyle,
-    onSize: (TextSize) -> Unit, onFont: (AppFont) -> Unit, onStyle: (AppStyle) -> Unit,
+    size: TextSize, font: AppFont,
+    onSize: (TextSize) -> Unit, onFont: (AppFont) -> Unit,
 ) {
     val p = pal()
     // 끄는 동안에는 미리보기만 바뀌고, 손을 떼면 앱 전체에 적용한다(끄는 중에 화면이 커지며 슬라이더가 손가락 밑에서 밀리지 않게)
@@ -307,29 +491,9 @@ private fun DisplaySettings(
             Text("${shown.label} · ${font.label}", style = MaterialTheme.typography.bodySmall, color = p.accentText)
         }
     }
-    Text(
-        "휴대폰 설정의 글자 크기 위에 한 번 더 적용돼요. 둘을 합쳐 2배까지만 커져요.",
-        style = MaterialTheme.typography.bodySmall, color = p.ink3,
-        modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
-    )
 
     Text(
-        "스타일", style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 16.dp, bottom = 8.dp),
-    )
-    Column(
-        Modifier
-            .padding(horizontal = ScreenPad)
-            .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(if (look() == AppStyle.BOLD) 0.dp else 12.dp),
-    ) {
-        AppStyle.entries.forEachIndexed { i, st ->
-            if (i > 0 && look() == AppStyle.BOLD) Rule()
-            StyleOption(st, st == style) { onStyle(st) }
-        }
-    }
-    Text(
-        "글꼴·글자 크기·스타일은 이 휴대폰에만 저장돼요. 가족 휴대폰에는 바뀌지 않아요.",
+        "휴대폰 설정의 글자 크기 위에 한 번 더 적용돼요. 둘을 합쳐 2배까지만 커져요. 이 휴대폰에만 저장돼요.",
         style = MaterialTheme.typography.bodySmall, color = p.ink3,
         modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
     )
@@ -492,82 +656,3 @@ private fun StyleThumb(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun PermissionRow(title: String, granted: Boolean, why: String, action: String, onClick: () -> Unit) {
-    val p = pal()
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = ScreenPad, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                if (granted) "허용됨" else "꺼져 있음",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (granted) p.accent else p.danger,
-            )
-            Text(why, style = MaterialTheme.typography.bodySmall, color = p.ink3)
-        }
-        if (!granted) {
-            Spacer(Modifier.width(12.dp))
-            SmallButton(action, onClick)
-        }
-    }
-}
-
-/**
- * (v0.8) 약 이름 목록 관리: 약 추가 화면에서 X로 뺀 이름을 다시 보이게 한다. 이 휴대폰에만 저장.
- */
-@Composable
-private fun NameListSettings(s: Settings, onRestore: (String) -> Unit, onRestorePresets: () -> Unit) {
-    val p = pal()
-    val hidden = s.hiddenNames.sortedWith(compareBy({ it !in NameChips.PRESETS }, { NameChips.PRESETS.indexOf(it) }, { it }))
-    val custom = s.customNames.filter { it !in s.hiddenNames }
-    Text(
-        "약 추가 화면의 빠른 선택 이름이에요. 직접 적어 저장한 이름은 자동으로 들어가고, X로 뺀 이름은 여기서 되살릴 수 있어요. 등록된 약에는 영향이 없어요.",
-        style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-        modifier = Modifier.padding(horizontal = ScreenPad),
-    )
-    if (custom.isNotEmpty()) {
-        Text(
-            "직접 추가한 이름: " + custom.joinToString(", "),
-            style = MaterialTheme.typography.bodyMedium, color = p.ink2,
-            modifier = Modifier.padding(horizontal = ScreenPad).padding(top = 8.dp),
-        )
-    }
-    if (hidden.isEmpty()) {
-        Text(
-            "뺀 이름이 없어요.",
-            style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-            modifier = Modifier.padding(horizontal = ScreenPad, vertical = 12.dp),
-        )
-    } else {
-        hidden.forEach { n ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(start = ScreenPad, end = ScreenPad - 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text(n, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (n in NameChips.PRESETS) "기본 이름 · 빠른 선택에서 뺐어요" else "빠른 선택에서 뺐어요",
-                        style = MaterialTheme.typography.bodySmall, color = p.ink3,
-                    )
-                }
-                TextAction("되살리기", { onRestore(n) }, color = p.accentText)
-            }
-        }
-    }
-    if (hidden.any { it in NameChips.PRESETS }) {
-        TextAction(
-            "기본 목록 되돌리기", onRestorePresets,
-            modifier = Modifier.padding(horizontal = ScreenPad - 12.dp),
-            color = p.accentText,
-        )
-    }
-}

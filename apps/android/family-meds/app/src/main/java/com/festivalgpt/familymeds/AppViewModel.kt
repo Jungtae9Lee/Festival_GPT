@@ -128,20 +128,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun markTaken(dose: Dose, date: LocalDate) {
         if (dose.taken) return
         val at = takenAtFor(date, dose.minute, LocalDate.now(), System.currentTimeMillis())
-        update { Schedule.markTaken(it, listOf(dose.key), at, it.family?.meId) }
-        // 이미 떠 있는 알림이 있고 그 시각 것을 다 먹었으면 치운다.
         viewModelScope.launch {
-            val d = Repo.current(ctx)
-            val left = Schedule.dosesOn(d, date, dose.member.id).filter { it.minute == dose.minute && !it.taken }
+            val before = Repo.current(ctx)
+            val after = Repo.update(ctx) { Schedule.markTaken(it, listOf(dose.key), at, it.family?.meId) }
+            // (v0.9) 실행 취소 스낵바: 잘못 눌렀을 때 바로 되돌린다. 한 사람·가족 모두를 다 챙긴 순간은 문구로 알려 준다.
+            Snack.show(markMessage(before, after, dose, date), "되돌리기") { undoMark(dose.key, at) }
+            // 이미 떠 있는 알림이 있고 그 시각 것을 다 먹었으면 치운다.
+            val left = Schedule.dosesOn(after, date, dose.member.id).filter { it.minute == dose.minute && !it.taken }
             if (left.isEmpty()) Reminders.cancel(ctx, date.toEpochDay(), dose.member.id, dose.minute)
         }
     }
 
-    /** (v0.4) 시간 수정: 같은 기록의 복약 시각만 바꾼다. 가족 공유 중이면 그 문서의 at만 고쳐 다른 휴대폰에 바로 보인다. */
-    fun setTakenAt(dose: Dose, at: Long) = update { Schedule.setTakenAt(it, dose.key, at) }
+    private fun undoMark(key: String, at: Long) = update { Schedule.undoMark(it, key, at) }
 
-    /** (v0.4) 기록 취소(확인 창을 거친 뒤에만 부른다). */
-    fun unmark(dose: Dose) = update { Schedule.unmark(it, dose.key) }
+    /** (v0.4) 시간 수정: 같은 기록의 복약 시각만 바꾼다. 가족 공유 중이면 그 문서의 at만 고쳐 다른 휴대폰에 바로 보인다. */
+    fun setTakenAt(dose: Dose, at: Long) {
+        update { Schedule.setTakenAt(it, dose.key, at) }
+        Snack.show("복약 시간을 고쳤어요 · ${clockOf(at)}")
+    }
+
+    /** (v0.9) 기록 취소: 확인 창 대신 바로 지우고 '되돌리기'로 원래 시각·기록한 사람 그대로 돌려놓는다. */
+    fun unmark(dose: Dose) {
+        val at = dose.takenAt ?: return
+        val by = dose.takenBy
+        update { Schedule.unmark(it, dose.key) }
+        Snack.show("${dose.med.name} 기록을 취소했어요", "되돌리기") { update { Schedule.restore(it, dose.key, at, by) } }
+    }
 
     fun saveMember(m: Member) = update { d ->
         val exists = d.members.any { it.id == m.id }
@@ -174,22 +186,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** (v0.8) 약 이름 칩 숨기기·되살리기. 등록된 약에는 영향 없음. */
-    fun hideName(name: String) = setSettings { NameChips.hide(it, name) }
+    fun hideName(name: String) {
+        setSettings { NameChips.hide(it, name) }
+        Snack.show("'$name'${josaEulReul(name)} 빠른 선택에서 뺐어요", "되돌리기") { restoreName(name) }
+    }
     fun restoreName(name: String) = setSettings { NameChips.restore(it, name) }
     fun restorePresetNames() = setSettings { NameChips.restorePresets(it) }
 
-    /** 기록이 있으면 '오늘부터 그만'으로 남겨 과거 달성률을 지키고, 기록이 없으면 지운다. */
-    fun deleteMed(id: String) = update { d ->
-        val hasHistory = d.intakes.keys.any { it.split('|').getOrNull(1) == id }
-        val today = LocalDate.now().toEpochDay()
-        val med = d.meds.firstOrNull { it.id == id } ?: return@update d
-        if (hasHistory && med.startDay < today) {
-            d.copy(meds = d.meds.map { if (it.id == id) it.copy(endDay = today) else it })
-        } else {
-            d.copy(
-                meds = d.meds.filterNot { it.id == id },
-                intakes = d.intakes.filterKeys { k -> k.split('|').getOrNull(1) != id },
-            )
+    /** 약 빼기 (v0.9: 확인 창 대신 실행 취소). 기록이 있으면 '오늘부터 그만'으로 남겨 과거 달성률을 지키고, 기록이 없으면 지운다. */
+    fun deleteMed(id: String) {
+        viewModelScope.launch {
+            var snap: MedSnapshot? = null
+            Repo.update(ctx) { d -> MedRemoval.remove(d, id, LocalDate.now().toEpochDay()).also { snap = it.second }.first }
+            snap?.let { s ->
+                Snack.show("${s.med.name}${josaEulReul(s.med.name)} 목록에서 뺐어요", "되돌리기") { update { MedRemoval.restore(it, s) } }
+            }
         }
     }
 
@@ -206,6 +217,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /** 다 챙긴 순간이면 그 사실을, 아니면 무엇을 기록했는지 */
+        fun markMessage(before: AppData, after: AppData, dose: Dose, date: LocalDate): String {
+            val all = Schedule.progress(after, date)
+            val wasAll = Schedule.progress(before, date).done
+            val mine = Schedule.progress(after, date, dose.member.id)
+            return when {
+                all.done && !wasAll && after.members.size > 1 -> "오늘 우리 가족 모두 다 챙겼어요"
+                mine.done -> "${dose.member.name} 오늘 것을 다 챙겼어요"
+                else -> "${dose.member.name} · ${dose.med.name} 기록했어요"
+            }
+        }
+
+        fun clockOf(ms: Long): String {
+            val t = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault())
+            return formatClock(t.hour * 60 + t.minute)
+        }
+
         fun newId(): String = UUID.randomUUID().toString().take(12)
 
         /** 기록 시각: 오늘이면 지금, 다른 날이면 그날의 예정 시각. */

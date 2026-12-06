@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
@@ -66,85 +67,104 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
     val monthDays = progress.values.filter { it.total > 0 }
     val monthRate = if (monthDays.isEmpty()) null else monthDays.sumOf { it.taken }.toFloat() / monthDays.sumOf { it.total }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-    ) {
-        ScreenTitle("기록", sub = "날마다 얼마나 챙겼는지")
-        if (data.members.isEmpty()) {
-            Text(
-                "가족과 약을 등록하면 여기에 날짜별 기록이 쌓여요.",
-                style = MaterialTheme.typography.bodyLarge, color = p.ink3,
-                modifier = Modifier.padding(horizontal = ScreenPad),
-            )
-            return@Column
-        }
-        Row(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = ScreenPad),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Chip("가족 전체", filter == null, { filter = null })
-            data.members.forEach { m ->
-                Chip(m.name, filter == m.id, { filter = m.id }, color = p.member(m.color))
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        // 요약 숫자 두 개
-        Row(Modifier.padding(horizontal = ScreenPad), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text("연속 복용", style = MaterialTheme.typography.labelLarge, color = p.ink3)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(AppIcons.Flame, null, tint = if (streak > 0) p.accent else p.ink3, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("${streak}일", style = MaterialTheme.typography.displaySmall)
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Text("${month.monthValue}월 달성률", style = MaterialTheme.typography.labelLarge, color = p.ink3)
-                Text(
-                    monthRate?.let { "${(it * 100).toInt()}%" } ?: "-",
-                    style = MaterialTheme.typography.displaySmall,
+    TabPage(title = "기록", sub = "날마다 얼마나 챙겼는지 봐요") {
+        if (data.members.isEmpty() || data.meds.isEmpty()) {
+            item(key = "empty") {
+                EmptyState(
+                    AppIcons.Calendar, "아직 기록이 없어요",
+                    "가족과 약을 등록하고 '먹었음'을 누르면 여기에 날마다 쌓여요.",
                 )
             }
+            return@TabPage
         }
-        Text(
-            "먹을 것을 다 먹은 날이 이어진 날수예요. 챙길 게 없는 날은 건너뛰어요.",
-            style = MaterialTheme.typography.bodySmall, color = p.ink3,
-            modifier = Modifier.padding(horizontal = ScreenPad, vertical = 6.dp),
-        )
-        Spacer(Modifier.height(12.dp))
-        SectionGap()
-        // 달 이동
-        Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val canPrev = month > earliest
-            val canNext = month < thisMonth
-            IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, tint = if (canPrev) p.ink else p.line)
+        item(key = "filter") {
+            if (data.members.size > 1) {
+                Row(
+                    Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = ScreenPad),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                ) {
+                    Chip("가족 전체", filter == null, { filter = null })
+                    data.members.forEach { m ->
+                        Chip(m.name, filter == m.id, { filter = m.id }, color = p.member(m.color))
+                    }
+                }
+                Spacer(Modifier.height(Space.l))
+            }
+        }
+        item(key = "stats") {
+            // 요약 숫자 두 개: 카드 안 두 칸
+            StyleCard {
+                val streakBlock: @Composable (Modifier) -> Unit = { m ->
+                    Column(m.semantics(mergeDescendants = true) {}) {
+                        Text("연속으로 다 챙긴 날", style = MaterialTheme.typography.labelLarge, color = p.ink3)
+                        Spacer(Modifier.height(Space.xs))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(AppIcons.Flame, null, tint = if (streak > 0) p.accent else p.ink4, modifier = Modifier.size(24.dp))
+                            Spacer(Modifier.width(Space.xs))
+                            Text("${streak}일", style = MaterialTheme.typography.headlineMedium)
+                        }
+                    }
+                }
+                val rateBlock: @Composable (Modifier) -> Unit = { m ->
+                    Column(m.semantics(mergeDescendants = true) {}) {
+                        Text("${month.monthValue}월에 챙긴 비율", style = MaterialTheme.typography.labelLarge, color = p.ink3)
+                        Spacer(Modifier.height(Space.xs))
+                        Text(monthRate?.let { "${(it * 100).toInt()}%" } ?: "-", style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
+                // 큰 글자에서는 두 숫자를 위아래로
+                if (LocalBigText.current) {
+                    streakBlock(Modifier)
+                    Spacer(Modifier.height(Space.l))
+                    rateBlock(Modifier)
+                } else {
+                    Row(verticalAlignment = Alignment.Top) {
+                        streakBlock(Modifier.weight(1f))
+                        rateBlock(Modifier.weight(1f))
+                    }
+                }
+            }
             Text(
-                "${month.year}년 ${month.monthValue}월",
-                style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
+                "연속 날수는 챙길 게 없는 날을 빼고 세요.",
+                style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
             )
-            IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, tint = if (canNext) p.ink else p.line)
         }
-        MonthGrid(month, today, progress, LocalDate.ofEpochDay(selected)) { selected = it.toEpochDay() }
-        Row(
-            Modifier.padding(horizontal = ScreenPad, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Legend(1f, "다 먹음"); Legend(0.5f, "일부"); Legend(0f, "못 먹음")
+        item(key = "calendar") {
+            Spacer(Modifier.height(Space.s))
+            StyleCard(inner = false) {
+                // 달 이동
+                Row(
+                    Modifier.padding(horizontal = Space.xs, vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val canPrev = month > earliest
+                    val canNext = month < thisMonth
+                    IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, tint = if (canPrev) p.ink else p.line)
+                    Text(
+                        "${month.year}년 ${month.monthValue}월",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, tint = if (canNext) p.ink else p.line)
+                }
+                MonthGrid(month, today, progress, LocalDate.ofEpochDay(selected)) { selected = it.toEpochDay() }
+                Row(
+                    Modifier.padding(horizontal = Space.l, vertical = Space.m),
+                    horizontalArrangement = Arrangement.spacedBy(Space.l),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Legend(1f, "다 먹음"); Legend(0.5f, "일부"); Legend(0f, "못 먹음")
+                }
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        SectionGap()
-        DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter)
-        Spacer(Modifier.height(32.dp))
+        item(key = "day") {
+            DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter, today)
+            Spacer(Modifier.height(Space.xxxl))
+        }
     }
 }
 
@@ -255,12 +275,12 @@ private fun DayCell(d: LocalDate, pr: Progress?, isToday: Boolean, isSelected: B
 
 /** 고른 날의 상세. 지난 날도 깜빡한 체크를 고칠 수 있다. */
 @Composable
-private fun DayDetail(vm: AppViewModel, data: AppData, date: LocalDate, filter: String?) {
+private fun DayDetail(vm: AppViewModel, data: AppData, date: LocalDate, filter: String?, today: LocalDate) {
     val p = pal()
     val doses = Schedule.dosesOn(data, date, filter)
-    Column(Modifier.padding(top = 16.dp)) {
+    Column(Modifier.padding(top = Space.xxl)) {
         Row(Modifier.padding(horizontal = ScreenPad), verticalAlignment = Alignment.CenterVertically) {
-            Text(dateTitle(date), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(dateTitle(date), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
             if (doses.isNotEmpty()) {
                 Text("${doses.count { it.taken }}/${doses.size}", style = MaterialTheme.typography.titleMedium, color = p.ink2)
             }
@@ -273,21 +293,29 @@ private fun DayDetail(vm: AppViewModel, data: AppData, date: LocalDate, filter: 
             )
             return@Column
         }
-        Text(
-            "깜빡하고 기록을 못 했다면 '먹었음'을 누르세요(그날 예정 시각으로 남고, '시간 수정'으로 고칠 수 있어요).",
-            style = MaterialTheme.typography.bodySmall, color = p.ink3,
-            modifier = Modifier.padding(horizontal = ScreenPad, vertical = 4.dp),
-        )
-        val today = LocalDate.now()
-        doses.forEach { d ->
-            val recorder = d.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
-            DoseRow(
-                d, date, today, recorder,
-                onMark = { vm.markTaken(d, date) },
-                onSetTime = { vm.setTakenAt(d, it) },
-                onUnmark = { vm.unmark(d) },
-                showMember = true,
+        if (date.isBefore(today) && doses.any { !it.taken }) {
+            Text(
+                "깜빡하고 못 남긴 기록은 지금 '먹었음'을 눌러 채울 수 있어요.",
+                style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.xs),
             )
+        }
+        Spacer(Modifier.height(Space.s))
+        val st = look()
+        val hPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+        StyleCard(inner = false) {
+            doses.forEachIndexed { i, d ->
+                if (i > 0) RowDivider(hPad)
+                val recorder = d.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
+                DoseRow(
+                    d, date, today, recorder,
+                    onMark = { vm.markTaken(d, date) },
+                    onSetTime = { vm.setTakenAt(d, it) },
+                    onUnmark = { vm.unmark(d) },
+                    showMember = true,
+                    hPad = hPad,
+                )
+            }
         }
     }
 }

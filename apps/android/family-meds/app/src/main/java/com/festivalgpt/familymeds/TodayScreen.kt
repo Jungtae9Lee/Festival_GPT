@@ -7,121 +7,109 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings as AndroidSettings
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.launch
 import java.time.LocalDate
-import kotlin.math.cos
-import kotlin.math.sin
 
 fun dateTitle(d: LocalDate): String = "${d.monthValue}월 ${d.dayOfMonth}일 ${dayName(d.dayOfWeek)}요일"
 
+/**
+ * 오늘 (v0.9): 접히는 큰 제목, 요약 카드, 작은 권한 안내, 사람별 묶음.
+ * 오늘 챙길 게 없는 사람은 카드 대신 맨 아래 한 줄로 모은다.
+ */
 @Composable
-fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpenSettings: () -> Unit) {
+fun TodayScreen(
+    vm: AppViewModel,
+    data: AppData,
+    onAddFamily: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenFamily: () -> Unit,
+    onPickWho: () -> Unit,
+) {
     val today by vm.today.collectAsState()
     val p = pal()
     var sharing by rememberSaveable { mutableStateOf(false) }
     val doses = Schedule.dosesOn(data, today)
     val byMember = data.members.associateWith { m -> doses.filter { it.member.id == m.id } }
+    val withDoses = byMember.filterValues { it.isNotEmpty() }
+    val idle = byMember.filterValues { it.isEmpty() }.keys.toList()
+    val hasMeds = data.meds.any { !it.archived }
 
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            ScreenTitle("오늘 챙길 것", sub = dateTitle(today)) {
-                if (data.members.isNotEmpty()) IconAction(AppIcons.Share, "오늘 현황 공유", { sharing = true })
-            }
-        }
-        if (data.members.isEmpty()) {
-            item { Welcome(onAddFamily, vm::loadSample) }
-            return@LazyColumn
-        }
+    TabPage(
+        title = "오늘 챙길 것",
+        sub = dateTitle(today),
+        actions = { IconAction(AppIcons.Share, "오늘 현황 보내기", { sharing = true }) },
+    ) {
         if (data.family != null) {
-            item { SyncStatusLine(vm, Modifier.padding(horizontal = ScreenPad).padding(bottom = 12.dp)) }
-            if (data.me == null) item { WhoAmIBanner(vm, data) }
+            item(key = "sync") { SyncStatusLine(vm, Modifier.padding(horizontal = ScreenPad).padding(bottom = Space.m)) }
+            if (data.me == null) item(key = "who") { WhoAmIBanner(onPickWho) }
         }
-        item { SummaryStrip(data, today, byMember) }
-        if (data.settings.reminders && data.meds.any { !it.archived }) {
-            item { PermissionBanner(onOpenSettings) }
+        if (!hasMeds) {
+            item(key = "empty") {
+                EmptyState(
+                    AppIcons.Pill, "아직 등록한 약이 없어요",
+                    "가족 화면에서 누가 어떤 약을 먹는지 등록하면, 여기에 오늘 챙길 것이 나와요.",
+                    action = "약 등록하러 가기", onAction = onOpenFamily,
+                )
+            }
+            return@TabPage
         }
-        // v0.7 스타일: 둥근 카드는 사람마다 흰 카드, 정돈된 칸은 사람별 테두리 패널, 또렷한 목록은 구분선으로 나눈 줄 목록
-        byMember.entries.forEachIndexed { gi, (member, list) ->
+        item(key = "summary") { SummaryStrip(byMember) }
+        if (data.settings.reminders) item(key = "perm") { PermissionNotice() }
+        withDoses.entries.forEachIndexed { gi, (member, list) ->
             item(key = "m-${member.id}") {
                 val st = look()
                 val hPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
                 if (st == AppStyle.BOLD) {
                     if (gi > 0) Rule(Modifier.padding(horizontal = ScreenPad))
                 } else {
-                    Spacer(Modifier.height(if (gi == 0) 4.dp else 12.dp))
+                    Spacer(Modifier.height(Space.m))
                 }
                 StyleCard(inner = false) {
                     MemberHeader(member, list, hPad)
-                    if (list.isEmpty()) {
-                        Text(
-                            "오늘은 챙길 게 없어요",
-                            style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-                            modifier = Modifier.padding(start = hPad, end = hPad, bottom = 16.dp),
-                        )
-                    }
                     list.forEachIndexed { i, dose ->
                         if (i > 0 && st != AppStyle.ROUNDED) Rule(Modifier.padding(horizontal = hPad))
                         val recorder = dose.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
@@ -133,117 +121,237 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
                             hPad = hPad,
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Space.s))
                 }
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        if (idle.isNotEmpty()) {
+            item(key = "idle") {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ScreenPad, vertical = Space.l),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+                        idle.take(4).forEach { m -> Avatar(m, 28.dp, Modifier.border(2.dp, p.paper, CircleShape)) }
+                    }
+                    Spacer(Modifier.width(Space.m))
+                    Text(
+                        "${idle.joinToString(", ") { it.name }} · 오늘은 챙길 게 없어요",
+                        style = MaterialTheme.typography.bodyMedium, color = p.ink3,
+                    )
+                }
+            }
+        }
+        // 마지막 줄이 스낵바에 가리지 않게
+        item(key = "end") { Spacer(Modifier.height(96.dp)) }
     }
 
     if (sharing) ShareDialog(data, today) { sharing = false }
 }
 
+/**
+ * 첫 화면 (v0.9 온보딩): 가족 얼굴 그림, 한 줄 제목, 할 수 있는 것 세 가지, 아래 고정 '가족 추가하기'.
+ * 초대 코드를 받은 가족은 여기서 바로 '초대 코드가 있어요'로 참여한다.
+ */
 @Composable
-private fun Welcome(onAdd: () -> Unit, onSample: () -> Unit) {
+fun Welcome(onAdd: () -> Unit, onSample: () -> Unit, onJoin: (() -> Unit)?, onTextSize: () -> Unit) {
     val p = pal()
-    Column(Modifier.padding(horizontal = ScreenPad, vertical = 12.dp)) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, color = p.accentText)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "가족이 먹는 약과 영양제를\n한곳에서 함께 챙겨요",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "누가 무엇을 언제 먹는지 등록하면, 오늘 먹은 사람과 아직인 사람이 한눈에 보여요. " +
-                "정한 시각에 알림을 받고, 오늘 현황을 가족 단톡방에 보낼 수도 있어요.",
-            style = MaterialTheme.typography.bodyLarge, color = p.ink2,
-        )
-        Spacer(Modifier.height(28.dp))
-        PrimaryButton("가족 추가하기", onAdd, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp))
-        TextAction("예시 가족으로 둘러보기", onSample, Modifier.fillMaxWidth(), color = p.accentText)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "예시 가족에는 지난 3주 기록이 들어 있어요. 가족 화면에서 언제든 고치거나 지울 수 있어요.",
-            style = MaterialTheme.typography.bodySmall, color = p.ink3,
-        )
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+        ) {
+            Row(Modifier.fillMaxWidth().padding(end = Space.xs, top = Space.xs), horizontalArrangement = Arrangement.End) {
+                TextAction("글자 크기", onTextSize, icon = AppIcons.TextSize, color = p.ink2)
+            }
+            WelcomeHero(Modifier.padding(top = Space.l))
+            Column(Modifier.padding(horizontal = ScreenPad)) {
+                Spacer(Modifier.height(Space.xxl))
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = p.accentText)
+                Spacer(Modifier.height(Space.s))
+                Text("가족이 먹는 약,\n함께 챙겨요", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+                Spacer(Modifier.height(Space.xxl))
+                Feature(AppIcons.Bell, "먹을 시각에 알려 드려요", "알림에서 바로 '먹었음'을 누를 수 있어요.")
+                Feature(AppIcons.People, "누가 먹었는지 한눈에 봐요", "엄마 2/3, 아들 1/1처럼 오늘 현황이 보여요.")
+                Feature(AppIcons.Share, "가족과 함께 써요", "초대 코드로 가족 휴대폰을 묶거나 단톡방에 현황을 보내요.")
+                Spacer(Modifier.height(Space.l))
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(p.paper)
+                .navigationBarsPadding()
+                .padding(start = ScreenPad, end = ScreenPad, top = Space.s, bottom = Space.s)
+        ) {
+            AppButton("가족 추가하기", onAdd, Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth().padding(top = Space.xs), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextAction("예시로 둘러보기", onSample, color = p.ink2)
+                if (onJoin != null) TextAction("초대 코드가 있어요", onJoin, color = p.accentText)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Feature(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String) {
+    val p = pal()
+    Row(Modifier.padding(vertical = Space.s).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Top) {
+        IconBadge(icon, 40.dp)
+        Spacer(Modifier.width(Space.l))
+        Column(Modifier.weight(1f).padding(top = 2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = p.ink3)
+        }
+    }
+}
+
+/** 첫 화면 그림: 가족 얼굴 넷이 겹쳐 놓이고 하나씩 톡톡 올라온다(프레임 기반, 한 번) */
+@Composable
+private fun WelcomeHero(modifier: Modifier = Modifier) {
+    val p = pal()
+    val faces = listOf(
+        Member("a", "엄마", 0, AvatarKind.MOM.id), Member("b", "아빠", 1, AvatarKind.DAD.id),
+        Member("c", "딸", 3, AvatarKind.DAUGHTER.id), Member("d", "할머니", 7, AvatarKind.GRANDMA.id),
+    )
+    val t = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { frameProgress(900) { t.floatValue = it } }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = ScreenPad)
+            .clip(RoundedCornerShape(Look.cardRadius(look()).coerceAtLeast(12.dp)))
+            .background(p.accentSoft)
+            .padding(vertical = Space.xxl)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
+            faces.forEachIndexed { i, m ->
+                val local = ((t.floatValue - i * 0.12f) / 0.55f).coerceIn(0f, 1f)
+                val e = easeOutBack(local, 2f)
+                Avatar(
+                    m, 72.dp,
+                    Modifier
+                        .graphicsLayer { translationY = (1f - e) * 24.dp.toPx(); alpha = local.coerceAtMost(1f) }
+                        .border(3.dp, p.accentSoft, CircleShape),
+                )
+            }
+        }
     }
 }
 
 /**
- * 맨 위 요약 (v0.7 스타일별): 둥근 카드는 흰 카드 속 큰 '먹은 수/전체', 정돈된 칸은 테두리 패널 속 전체 진행,
- * 또렷한 목록은 배경 위 가장 큰 '남은 건수'. 아래에 가족 얼굴 둘레 진행 고리 + "엄마 2/3".
+ * 맨 위 요약 (v0.7 스타일별 + v0.9 정리): 큰 '먹은 수/전체'와 막대, 아래 가족 얼굴 둘레 진행 고리.
+ * 가족 모두 다 챙기면 체크 배지가 톡 튀어나오고 한 번 더 진동한다.
  */
 @Composable
-private fun SummaryStrip(data: AppData, today: LocalDate, byMember: Map<Member, List<Dose>>) {
+private fun SummaryStrip(byMember: Map<Member, List<Dose>>) {
     val p = pal()
     val st = look()
+    val view = LocalView.current
     val all = byMember.values.flatten()
     val total = all.size
     val taken = all.count { it.taken }
     val left = total - taken
+    val allDone = total > 0 && left == 0
     val frac by rememberFrameFloat(if (total == 0) 0f else taken.toFloat() / total)
     val num = keyNumberStyle(LocalAppFont.current, st)
-    StyleCard(Modifier.padding(bottom = if (st == AppStyle.BOLD) 16.dp else 8.dp)) {
-        if (total > 0) {
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                if (st == AppStyle.BOLD) {
-                    Text(if (left == 0) "오늘 남은 약 없음" else "오늘 남은 약", style = MaterialTheme.typography.titleSmall, color = p.ink2)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(if (left == 0) "다 챙겼어요" else "$left", style = if (left == 0) MaterialTheme.typography.headlineMedium else num, color = if (left == 0) p.done else p.ink)
-                        if (left > 0) Text("개", style = MaterialTheme.typography.titleLarge, color = p.ink, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+    val pop = remember { mutableFloatStateOf(if (allDone) 1f else 0f) }
+    val lastDone = remember { booleanArrayOf(allDone) }
+    LaunchedEffect(allDone) {
+        if (lastDone[0] == allDone) return@LaunchedEffect
+        lastDone[0] = allDone
+        if (allDone) {
+            kotlinx.coroutines.delay(AnimConfig.CHECK_MS)
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            frameProgress(AnimConfig.DONE_MS) { pop.floatValue = it }
+        } else pop.floatValue = 0f
+    }
+    StyleCard(Modifier.padding(bottom = if (st == AppStyle.BOLD) Space.l else Space.xs)) {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            if (st == AppStyle.BOLD && !allDone) {
+                Text("오늘 남은 약", style = MaterialTheme.typography.titleSmall, color = p.ink2)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$left", style = num, color = p.ink)
+                    Text("개", style = MaterialTheme.typography.titleLarge, color = p.ink, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text("$taken/$total 먹음", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"), color = p.ink3, modifier = Modifier.padding(bottom = 6.dp))
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (allDone) "오늘 다 챙겼어요" else "오늘 먹은 약",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = if (allDone) FontWeight.Bold else FontWeight.SemiBold),
+                        color = if (allDone) p.done else p.ink2, modifier = Modifier.weight(1f),
+                    )
+                    if (allDone) {
+                        val pp = pop.floatValue
+                        val s = if (pp < 1f) 0.4f + 0.6f * easeOutBack((pp / 0.5f).coerceAtMost(1f), 2.6f) else 1f
+                        Box(
+                            Modifier.scale(s).size(28.dp).clip(CircleShape).background(p.accent),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(AppIcons.Check, null, tint = p.onAccent, modifier = Modifier.size(18.dp)) }
                     }
-                    Text("가족 전체 $taken/$total 먹음", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
-                } else {
-                    Text(if (st == AppStyle.OUTLINED) "전체 진행" else "오늘 먹은 약", style = MaterialTheme.typography.titleSmall, color = p.ink2)
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$taken", style = num, color = p.ink)
-                        Text("/$total", style = MaterialTheme.typography.titleLarge, color = p.ink3, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
-                        Spacer(Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$taken", style = num, color = p.ink)
+                    Text("/$total", style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = p.ink3, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (!allDone) {
                         Text(
-                            if (left == 0) "모두 다 챙겼어요" else "아직 ${left}개 남았어요",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (left == 0) p.done else p.ink2,
+                            "${left}개 남았어요",
+                            style = MaterialTheme.typography.titleSmall, color = p.ink2,
                             modifier = Modifier.padding(bottom = 6.dp),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            StyleProgress(taken, total, frac)
-            Spacer(Modifier.height(16.dp))
         }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            byMember.forEach { (m, list) ->
-                val t = list.count { it.taken }
-                val n = list.size
-                val ring by rememberFrameFloat(if (n == 0) 0f else t.toFloat() / n)
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.size(60.dp)) {
-                            val sw = 4.dp.toPx()
-                            val inset = sw / 2
-                            drawArc(p.paper3, 0f, 360f, false, Offset(inset, inset), Size(size.width - sw, size.height - sw), style = Stroke(sw))
-                            if (ring > 0f) drawArc(
-                                p.accent, -90f, 360f * ring, false, Offset(inset, inset),
-                                Size(size.width - sw, size.height - sw), style = Stroke(sw, cap = StrokeCap.Round),
-                            )
+        Spacer(Modifier.height(Space.m))
+        StyleProgress(taken, total, frac)
+        if (byMember.size > 1) {
+            Spacer(Modifier.height(Space.l))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Space.l),
+            ) {
+                byMember.forEach { (m, list) ->
+                    val t = list.count { it.taken }
+                    val n = list.size
+                    val ring by rememberFrameFloat(if (n == 0) 0f else t.toFloat() / n)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = if (n == 0) "${m.name}, 오늘 없음" else "${m.name}, ${n}개 중 ${t}개 먹음"
+                        },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.size(56.dp)) {
+                                val sw = 3.5.dp.toPx()
+                                val inset = sw / 2
+                                drawArc(p.paper3, 0f, 360f, false, Offset(inset, inset), Size(size.width - sw, size.height - sw), style = Stroke(sw))
+                                if (ring > 0f) drawArc(
+                                    p.accent, -90f, 360f * ring, false, Offset(inset, inset),
+                                    Size(size.width - sw, size.height - sw), style = Stroke(sw, cap = StrokeCap.Round),
+                                )
+                            }
+                            Avatar(m, 44.dp)
                         }
-                        Avatar(m, 46.dp)
+                        Spacer(Modifier.height(Space.xs))
+                        Text(m.name, style = MaterialTheme.typography.labelMedium, color = p.ink2, maxLines = 1)
+                        Text(
+                            if (n == 0) "-" else "$t/$n",
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            color = if (n > 0 && t == n) p.done else p.ink,
+                        )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    Text(m.name, style = MaterialTheme.typography.labelMedium, color = p.ink2, maxLines = 1)
-                    Text(
-                        if (n == 0) "-" else "$t/$n",
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                        color = if (n > 0 && t == n) p.done else p.ink,
-                    )
                 }
             }
         }
@@ -264,17 +372,22 @@ private fun MemberHeader(member: Member, list: List<Dose>, hPad: Dp) {
     LaunchedEffect(done) {
         if (lastDone[0] == done) return@LaunchedEffect
         lastDone[0] = done
-        if (done) frameProgress(AnimConfig.DONE_MS) { pop.floatValue = it } else pop.floatValue = 0f
+        if (done) {
+            kotlinx.coroutines.delay(AnimConfig.CHECK_MS / 2)
+            frameProgress(AnimConfig.DONE_MS) { pop.floatValue = it }
+        } else pop.floatValue = 0f
     }
 
     val st = look()
     Column(Modifier.padding(horizontal = hPad)) {
         Row(
-            Modifier.padding(top = if (st == AppStyle.BOLD) 20.dp else 16.dp, bottom = 12.dp),
+            Modifier
+                .padding(top = if (st == AppStyle.BOLD) Space.xl else Space.l, bottom = Space.m)
+                .semantics(mergeDescendants = true) { heading() },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(member, 40.dp)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Space.m))
             Text(member.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1)
             if (done) {
                 val pp = pop.floatValue
@@ -284,52 +397,38 @@ private fun MemberHeader(member: Member, list: List<Dose>, hPad: Dp) {
                         .scale(s)
                         .clip(Look.chipShape(st))
                         .background(p.doneFill)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = Space.m, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(Space.xs))
                     Text("다 챙겼어요", style = MaterialTheme.typography.labelLarge, color = p.done)
                 }
-            } else if (n > 0) {
-                if (st == AppStyle.BOLD) {
-                    Text("${n - t}개 남음", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = p.ink)
-                } else {
-                    Text("$t/$n", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = p.ink2)
-                }
+            } else {
+                Text(
+                    if (st == AppStyle.BOLD) "${n - t}개 남음" else "$t/$n",
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (st == AppStyle.BOLD) p.ink else p.ink2,
+                )
             }
         }
-        if (n > 0) {
-            StyleProgress(t, n, bar)
-            Spacer(Modifier.height(4.dp))
-        }
+        StyleProgress(t, n, bar)
+        Spacer(Modifier.height(Space.xs))
     }
 }
 
-/** 가족 공유 중 이 휴대폰 주인을 아직 안 골랐을 때 */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** 가족 공유 중 이 휴대폰 주인을 아직 안 골랐을 때: 한 줄 안내 + '고르기' */
 @Composable
-private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
+private fun WhoAmIBanner(onPick: () -> Unit) {
     val p = pal()
-    Column(
-        Modifier
-            .padding(horizontal = ScreenPad)
-            .padding(bottom = 16.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Look.cardRadius(look())))
-            .background(if (look() == AppStyle.BOLD) p.paper2 else p.surface)
-            .padding(horizontal = 16.dp, vertical = 16.dp)
-    ) {
-        Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text("고르면 기록할 때 누가 기록했는지 가족에게 보여요.", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
-        Spacer(Modifier.height(10.dp))
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            data.members.forEach { m -> Chip(m.name, false, { vm.setMe(m.id) }, color = p.member(m.color)) }
-        }
+    StyleCard(Modifier.padding(bottom = Space.m), inner = false) {
+        ListRow(
+            "이 휴대폰은 누구 것인가요?",
+            sub = "고르면 누가 기록했는지 가족에게 보여요.",
+            leading = { IconBadge(AppIcons.People) },
+            trailing = { SmallButton("고르기", onPick) },
+            hPad = if (look() == AppStyle.BOLD) 0.dp else Look.cardPad(look()),
+        )
     }
 }
 
@@ -351,10 +450,11 @@ fun josaIGa(word: String): String {
 }
 
 /**
- * 복용 한 줄 (오늘 탭·기록 탭 공용, v0.4).
- *  - 아직이면 오른쪽 '먹었음' 버튼(또는 줄 전체)을 한 번 눌러 그 순간 시각으로 바로 기록.
- *  - 기록했으면 '복약 완료 · 복약 오후 9:36 · 아들이 기록'과 '시간 수정' '기록 취소'. 완료 버튼을 다시 눌러도 지워지지 않는다.
- *  - 약 이름은 기록 뒤에도 흐려지거나 줄이 그어지지 않는다. 가족 색은 얼굴(아바타)에만, 버튼·상태는 강조색 하나.
+ * 복용 한 줄 (오늘 탭·기록 탭 공용, v0.4 → v0.9 정리).
+ *  - 약 이름 + 한 줄 설명("아침 오전 9:00 · 1알 · 식후"), 오른쪽 '먹었음' 알약 버튼.
+ *  - 아직이면 버튼(또는 줄 전체)을 한 번 눌러 그 순간 시각으로 바로 기록 → 실행 취소 스낵바.
+ *  - 기록했으면 '복약 완료 · 오후 9:36' · 기록한 사람과 '시간 수정' '기록 취소'(바로 지우고 되돌리기).
+ *  - 약 이름은 기록 뒤에도 흐려지거나 줄이 그어지지 않는다.
  */
 @Composable
 fun DoseRow(
@@ -371,7 +471,6 @@ fun DoseRow(
     val p = pal()
     val view = LocalView.current
     var editing by rememberSaveable(dose.key) { mutableStateOf(false) }
-    var cancelling by rememberSaveable(dose.key) { mutableStateOf(false) }
     // 이 휴대폰에서 바꾼 것인지 기억: 아니면 다른 가족이 기록·시간 수정한 것 → 줄 전체가 은은하게 빛나는 연출
     val changedHere = remember { booleanArrayOf(false) }
     val lastAt = remember { arrayOf(dose.takenAt) }
@@ -395,7 +494,6 @@ fun DoseRow(
     }
     val g = glow.floatValue
     val glowAlpha = if (g in 0f..1f) remoteGlow(g) else 0f
-    val big = LocalBigText.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -406,153 +504,47 @@ fun DoseRow(
                 else Modifier.clickable(role = Role.Button, onClickLabel = "먹었음으로 기록", onClick = mark)
             )
             .semantics(mergeDescendants = true) {
-                if (!dose.taken) stateDescription = "아직 안 먹음"
+                stateDescription = if (dose.taken) "먹음" else "아직 안 먹음"
             }
-            .padding(start = hPad, end = (hPad - 10.dp).coerceAtLeast(0.dp)),
+            .padding(start = hPad, end = hPad.coerceAtLeast(Space.s)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showMember) {
-            Avatar(dose.member, 32.dp, Modifier.align(Alignment.Top).padding(top = 14.dp))
-            Spacer(Modifier.width(12.dp))
+            Avatar(dose.member, 32.dp, Modifier.align(Alignment.Top).padding(top = Space.l))
+            Spacer(Modifier.width(Space.m))
         }
         Column(
             Modifier
                 .weight(1f)
-                .padding(vertical = 12.dp)
+                .padding(vertical = Space.m)
         ) {
             Text(dose.med.name, style = MaterialTheme.typography.titleMedium, color = p.ink)
-            val sub = listOfNotNull(
-                dose.member.name.takeIf { showMember },
-                dose.med.amount.ifBlank { null },
-                dose.med.memo.ifBlank { null },
-            ).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = p.ink3)
-            Text(plannedLabel(dose), style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+            Spacer(Modifier.height(2.dp))
+            Text(doseMeta(dose, showMember), style = MaterialTheme.typography.bodyMedium, color = p.ink3)
             if (dose.taken) {
                 // 다른 가족이 기록한 순간에는 기록 정보가 살짝 밀려 들어온다
                 val slide = if (g in 0f..1f) 1f - easeOutCubic((g / 0.4f).coerceAtMost(1f)) else 0f
                 TakenInfo(
                     dose, doseDay, recorder,
                     onEditTime = { editing = true },
-                    onCancel = { cancelling = true },
+                    onCancel = { changedHere[0] = true; onUnmark() },
                     modifier = Modifier
-                        .padding(top = 8.dp)
+                        .padding(top = Space.s)
                         .graphicsLayer { translationX = -24.dp.toPx() * slide; alpha = 1f - slide },
                 )
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CheckButton(
-                dose.taken, p.accent,
-                onClick = if (dose.taken) null else mark,
-                size = if (showMember) (if (big) 48.dp else 40.dp) else (if (big) 64.dp else 52.dp),
-            )
-            if (!dose.taken) {
-                Text(
-                    "먹었음", style = MaterialTheme.typography.labelMedium, color = p.accentText,
-                    maxLines = 1, softWrap = false,
-                    modifier = Modifier.offset(y = (-6).dp),
-                )
-            }
+        Spacer(Modifier.width(Space.m))
+        Box(Modifier.align(if (dose.taken) Alignment.Top else Alignment.CenterVertically).padding(top = if (dose.taken) Space.m else 0.dp)) {
+            MarkButton(dose.taken, onClick = if (dose.taken) null else mark, compact = showMember)
         }
     }
 
     if (editing) {
         EditTakenTimeDialog(dose, doseDay, today, onDismiss = { editing = false }) { at ->
-            editing = false
             if (at != dose.takenAt) {
                 changedHere[0] = true
                 onSetTime(at)
-            }
-        }
-    }
-    if (cancelling) {
-        CancelRecordDialog(dose, onDismiss = { cancelling = false }) {
-            cancelling = false
-            changedHere[0] = true
-            onUnmark()
-        }
-    }
-}
-
-/**
- * 먹음 체크 버튼. 체크하면 동그라미가 톡 튀며 차오르고, 체크 표시가 그려지고, 작은 알갱이가 퍼진다.
- * 모두 프레임 시각 기반이라 애니메이터 배율이 0이어도 그대로 보인다.
- */
-@Composable
-fun CheckButton(taken: Boolean, color: Color, onClick: (() -> Unit)?, size: Dp = if (LocalBigText.current) 64.dp else 52.dp) {
-    val p = pal()
-    val fill = remember { mutableFloatStateOf(if (taken) 1f else 0f) }
-    val burst = remember { mutableFloatStateOf(-1f) }
-    val last = remember { booleanArrayOf(taken) }
-    LaunchedEffect(taken) {
-        if (last[0] == taken) {
-            fill.floatValue = if (taken) 1f else 0f
-            return@LaunchedEffect
-        }
-        last[0] = taken
-        if (taken) {
-            launch {
-                frameProgress(AnimConfig.BURST_MS) { burst.floatValue = it }
-                burst.floatValue = -1f
-            }
-            frameProgress(AnimConfig.CHECK_MS) { fill.floatValue = it }
-        } else {
-            burst.floatValue = -1f
-            val from = fill.floatValue
-            frameProgress(AnimConfig.UNCHECK_MS) { fill.floatValue = from * (1f - it) }
-        }
-    }
-    val checkPath = remember { Path() }
-    val seg = remember { Path() }
-    Box(
-        Modifier
-            .size(size + 20.dp)
-            .clip(RoundedCornerShape(50))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            // 줄(DoseRow)이 약 이름·상태와 '먹었음' 동작을 한 번에 읽어 주므로 버튼은 따로 읽지 않는다
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(size + 20.dp)) {
-            val c = center
-            val r = size.toPx() / 2f
-            val f = fill.floatValue
-            // 바탕 고리
-            drawCircle(p.line, r - 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
-            // 퍼지는 알갱이와 고리
-            val b = burst.floatValue
-            if (b in 0f..1f) {
-                val e = easeOutCubic(b)
-                drawCircle(color.copy(alpha = 0.35f * (1f - b)), r * (1f + 0.45f * e), c, style = Stroke(2.dp.toPx() * (1f - b) + 0.5f))
-                for (i in 0 until 8) {
-                    val a = Math.toRadians(i * 45.0 + 22.5)
-                    val dist = r * (1.05f + 0.55f * e)
-                    val dot = 3.2.dp.toPx() * (1f - b * 0.8f)
-                    drawCircle(
-                        color.copy(alpha = 1f - b),
-                        dot,
-                        Offset(c.x + (cos(a) * dist).toFloat(), c.y + (sin(a) * dist).toFloat()),
-                    )
-                }
-            }
-            if (f > 0f) {
-                val grow = (f / 0.55f).coerceAtMost(1f)
-                val s = easeOutBack(grow, 2.2f)
-                drawCircle(color, (r * s).coerceAtLeast(0f), c)
-                // 체크 표시는 동그라미가 반쯤 찼을 때부터 그려진다
-                val drawT = ((f - 0.3f) / 0.7f).coerceIn(0f, 1f)
-                if (drawT > 0f) {
-                    checkPath.reset()
-                    checkPath.moveTo(c.x - r * 0.38f, c.y + r * 0.02f)
-                    checkPath.lineTo(c.x - r * 0.1f, c.y + r * 0.3f)
-                    checkPath.lineTo(c.x + r * 0.4f, c.y - r * 0.26f)
-                    val pm = PathMeasure()
-                    pm.setPath(checkPath, false)
-                    seg.reset()
-                    pm.getSegment(0f, pm.length * easeOutCubic(drawT), seg, true)
-                    drawPath(seg, p.paper, style = Stroke(3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                }
             }
         }
     }
@@ -611,45 +603,49 @@ fun openExactAlarmSettings(ctx: Context) {
     }
 }
 
+/**
+ * 알림 권한 안내 (v0.9): 큰 카드·꽉 찬 버튼 대신 한 줄짜리 안내 + 작은 '허용' 버튼 + 닫기(X).
+ * 화면의 주 동작('먹었음')보다 앞서지 않게 하고, 닫으면 이번 실행 동안은 다시 안 보인다.
+ */
 @Composable
-private fun PermissionBanner(onOpenSettings: () -> Unit) {
+private fun PermissionNotice() {
     val perm = rememberPermState()
     var hidden by rememberSaveable { mutableStateOf(false) }
     if (hidden || (perm.notifications && perm.exact)) return
     val p = pal()
     val ctx = LocalContext.current
     val request = rememberNotificationRequester()
-    Column(
+    val st = look()
+    val big = LocalBigText.current
+    val title = if (!perm.notifications) "알림이 꺼져 있어요" else "알림이 몇 분 늦을 수 있어요"
+    val body = if (!perm.notifications) "허용하면 먹을 시각에 알려 드려요." else "'알람 및 리마인더'를 허용하면 딱 맞춰 울려요."
+    val allow = { if (!perm.notifications) request() else openExactAlarmSettings(ctx) }
+    Row(
         Modifier
             .padding(horizontal = ScreenPad)
-            .padding(bottom = 16.dp)
+            .padding(top = Space.s)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Look.cardRadius(look())))
-            .background(if (look() == AppStyle.BOLD) p.paper2 else p.surface)
-            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .clip(RoundedCornerShape(Look.cardRadius(st)))
+            .background(if (st == AppStyle.OUTLINED) p.surface else p.paper2)
+            .then(if (st == AppStyle.OUTLINED) Modifier.border(1.dp, p.rule, RoundedCornerShape(Look.cardRadius(st))) else Modifier)
+            .padding(start = Space.l, top = Space.m, bottom = Space.m, end = Space.xs),
+        verticalAlignment = if (big) Alignment.Top else Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppIcons.Bell, null, tint = p.accent, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (!perm.notifications) "복용 시간 알림이 꺼져 있어요" else "알림이 몇 분 늦을 수 있어요",
-                style = MaterialTheme.typography.titleMedium,
-            )
+        Icon(AppIcons.Bell, null, tint = p.ink2, modifier = Modifier.padding(top = if (big) 14.dp else 0.dp).size(20.dp))
+        Spacer(Modifier.width(Space.m))
+        Column(Modifier.weight(1f).padding(top = if (big) Space.s else 0.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = p.ink3)
+            // 큰 글자에서는 버튼을 글 아래로 (제목이 한 글자씩 꺾이지 않게)
+            if (big) {
+                Spacer(Modifier.height(Space.s))
+                SmallButton("허용", allow, a11y = "알림 허용하기")
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (!perm.notifications) "알림을 허용하면 정해 둔 시각에 누가 무엇을 먹을 차례인지 알려 드리고, 알림에서 바로 '먹었음'을 누를 수 있어요."
-            else "정해 둔 시각에 딱 맞춰 알리려면 '알람 및 리마인더' 허용이 필요해요.",
-            style = MaterialTheme.typography.bodyMedium, color = p.ink2,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PrimaryButton(
-                if (!perm.notifications) "알림 허용" else "허용하러 가기",
-                { if (!perm.notifications) request() else openExactAlarmSettings(ctx) },
-            )
-            Spacer(Modifier.width(8.dp))
-            TextAction("나중에", { hidden = true })
+        if (!big) {
+            Spacer(Modifier.width(Space.s))
+            SmallButton("허용", allow, a11y = "알림 허용하기")
         }
+        IconAction(AppIcons.Close, "알림 안내 닫기", { hidden = true }, tint = p.ink3)
     }
 }
