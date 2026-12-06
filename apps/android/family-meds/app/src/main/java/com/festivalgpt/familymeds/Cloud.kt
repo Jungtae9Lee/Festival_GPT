@@ -59,10 +59,14 @@ object Cloud {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** 쓰기 실패를 바로 알리는 짧은 안내(Toast)용 */
+    private var appCtx: Context? = null
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Application.onCreate에서 한 번. */
     fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
         try {
             val host = BuildConfig.FIREBASE_EMULATOR_HOST
             val existing = FirebaseApp.getApps(ctx)
@@ -373,11 +377,18 @@ object Cloud {
                 is FamilySchema.Op.Put -> ref.collection(op.collection).document(op.id).set(op.data)
                 is FamilySchema.Op.Create -> ref.collection(op.collection).document(op.id).set(op.data)
                 is FamilySchema.Op.Delete -> ref.collection(op.collection).document(op.id).delete()
+                is FamilySchema.Op.Update -> ref.collection(op.collection).document(op.id).update(op.fields)
                 is FamilySchema.Op.UpdateFamily -> ref.update(op.fields)
             }
             task.addOnFailureListener { e ->
                 if (op is FamilySchema.Op.Create && (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
                     Log.i(TAG, "이미 다른 가족이 체크함: ${op.id}")
+                } else if (op is FamilySchema.Op.Update && (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    // v0.4 규칙(기록의 at만 고치기)이 아직 게시되지 않은 프로젝트. 화면은 리스너가 서버 값으로 되돌린다.
+                    Log.w(TAG, "시간 수정 거절(규칙 v0.4 미게시?): ${op.id}", e)
+                    val msg = "시간 수정을 저장하지 못했어요. Firestore 보안 규칙(v0.4)을 다시 게시해 주세요."
+                    _error.value = msg
+                    appCtx?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
                 } else {
                     Log.w(TAG, "쓰기 실패 $op", e)
                     _error.value = "변경 내용을 저장하지 못했어요"
@@ -391,6 +402,7 @@ object Cloud {
             is FamilySchema.Op.Put -> batch.set(ref.collection(op.collection).document(op.id), op.data)
             is FamilySchema.Op.Create -> batch.set(ref.collection(op.collection).document(op.id), op.data)
             is FamilySchema.Op.Delete -> batch.delete(ref.collection(op.collection).document(op.id))
+            is FamilySchema.Op.Update -> batch.update(ref.collection(op.collection).document(op.id), op.fields)
             is FamilySchema.Op.UpdateFamily -> batch.update(ref, op.fields)
         }
     }

@@ -210,6 +210,14 @@ object Schedule {
         )
     }
 
+    /** (v0.4) 이미 있는 기록의 복약 시각만 바꾼다. 기록한 사람은 그대로. 기록이 없으면 그대로 둔다. */
+    fun setTakenAt(data: AppData, key: String, at: Long): AppData =
+        if (key !in data.intakes) data else data.copy(intakes = data.intakes + (key to at))
+
+    /** (v0.4) 기록 취소: 기록과 기록한 사람을 지운다. */
+    fun unmark(data: AppData, key: String): AppData =
+        data.copy(intakes = data.intakes - key, checkedBy = data.checkedBy - key)
+
     fun toggle(data: AppData, key: String, at: Long, by: String? = null): AppData =
         if (data.intakes.containsKey(key)) data.copy(intakes = data.intakes - key, checkedBy = data.checkedBy - key)
         else markTaken(data, listOf(key), at, by)

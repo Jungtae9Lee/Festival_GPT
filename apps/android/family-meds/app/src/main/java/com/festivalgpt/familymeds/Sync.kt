@@ -15,6 +15,7 @@ import java.security.SecureRandom
  *   logs/{logId}                      기록 한 건. kind="dose"(복용). 나중에 kind="coffee"/"sleep"을 같은 모양으로 추가
  *                                     공통: kind, day(epochDay), memberId(누구의 기록), at(ms), by(체크한 구성원), byUid
  *                                     dose: medId, time("S:MORNING"/"T:810")  · 문서 id = "{day}_{medId}_{time}"
+ *                                     (v0.4) '시간 수정'은 같은 문서의 at만 update
  * invites/{code}                      familyId, createdBy, expiresAt, uses, maxUses
  * joinAttempts/{uid}                  code, count, at  (초대 코드 시도 제한)
  * ```
@@ -165,6 +166,9 @@ object FamilySchema {
 
         data class Delete(override val collection: String, override val id: String) : Op()
 
+        /** (v0.4) 있는 문서의 일부 필드만 바꾼다(기록의 복약 시각 수정). 규칙은 기록에서 at만 허용. */
+        data class Update(override val collection: String, override val id: String, val fields: Map<String, Any?>) : Op()
+
         /** 가족 문서 일부 필드 */
         data class UpdateFamily(val fields: Map<String, Any?>) : Op() {
             override val collection = ""
@@ -190,9 +194,12 @@ object FamilySchema {
         // 기록
         val owner = (old.meds + new.meds).associate { it.id to it.memberId }
         new.intakes.forEach { (k, at) ->
-            if (k !in old.intakes) {
+            val before = old.intakes[k]
+            if (before == null) {
                 val medId = Schedule.parseKey(k)?.second ?: return@forEach
                 doseLogDoc(k, owner[medId] ?: "", at, new.checkedBy[k], uid)?.let { ops += Op.Create(LOGS, logId(k), it) }
+            } else if (before != at && Schedule.parseKey(k) != null) {
+                ops += Op.Update(LOGS, logId(k), mapOf("at" to at))
             }
         }
         old.intakes.keys.filter { it !in new.intakes }.forEach { ops += Op.Delete(LOGS, logId(it)) }

@@ -274,27 +274,20 @@ private fun DayDetail(vm: AppViewModel, data: AppData, date: LocalDate, filter: 
             return@Column
         }
         Text(
-            "깜빡하고 체크를 못 했다면 여기서 고칠 수 있어요.",
+            "깜빡하고 기록을 못 했다면 '먹었음'을 누르세요(그날 예정 시각으로 남고, '시간 수정'으로 고칠 수 있어요).",
             style = MaterialTheme.typography.bodySmall, color = p.ink3,
             modifier = Modifier.padding(horizontal = ScreenPad, vertical = 4.dp),
         )
+        val today = LocalDate.now()
         doses.forEach { d ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .clickable(role = Role.Checkbox) { vm.toggle(d, date) }
-                    .padding(start = ScreenPad, end = ScreenPad - 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Avatar(d.member, 32.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(d.med.name, style = MaterialTheme.typography.titleMedium, color = if (d.taken) p.ink else p.ink2)
-                    Text("${d.member.name} · ${d.time.label()}", style = MaterialTheme.typography.bodySmall, color = p.ink3)
-                }
-                CheckButton(d.taken, p.member(d.member.color), { vm.toggle(d, date) }, size = 40.dp)
-            }
+            val recorder = d.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
+            DoseRow(
+                d, date, today, recorder,
+                onMark = { vm.markTaken(d, date) },
+                onSetTime = { vm.setTakenAt(d, it) },
+                onUnmark = { vm.unmark(d) },
+                showMember = true,
+            )
         }
     }
 }

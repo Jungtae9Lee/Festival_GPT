@@ -121,18 +121,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Repo.update(ctx, f) }
     }
 
-    fun toggle(dose: Dose, date: LocalDate) {
-        val nowTaking = !dose.taken
-        update { Schedule.toggle(it, dose.key, System.currentTimeMillis(), it.family?.meId) }
-        if (nowTaking) {
-            // 이미 떠 있는 알림이 있고 그 시각 것을 다 먹었으면 치운다.
-            viewModelScope.launch {
-                val d = Repo.current(ctx)
-                val left = Schedule.dosesOn(d, date, dose.member.id).filter { it.minute == dose.minute && !it.taken }
-                if (left.isEmpty()) Reminders.cancel(ctx, date.toEpochDay(), dose.member.id, dose.minute)
-            }
+    /**
+     * (v0.4) 한 번 눌러 기록. 오늘이면 누른 순간의 시각, 지난 날을 기록 탭에서 채우면 그날 예정 시각으로 남긴다
+     * (둘 다 '시간 수정'으로 고칠 수 있음). 이미 기록된 것은 그대로 둔다 — 지우기는 [unmark]로만.
+     */
+    fun markTaken(dose: Dose, date: LocalDate) {
+        if (dose.taken) return
+        val at = takenAtFor(date, dose.minute, LocalDate.now(), System.currentTimeMillis())
+        update { Schedule.markTaken(it, listOf(dose.key), at, it.family?.meId) }
+        // 이미 떠 있는 알림이 있고 그 시각 것을 다 먹었으면 치운다.
+        viewModelScope.launch {
+            val d = Repo.current(ctx)
+            val left = Schedule.dosesOn(d, date, dose.member.id).filter { it.minute == dose.minute && !it.taken }
+            if (left.isEmpty()) Reminders.cancel(ctx, date.toEpochDay(), dose.member.id, dose.minute)
         }
     }
+
+    /** (v0.4) 시간 수정: 같은 기록의 복약 시각만 바꾼다. 가족 공유 중이면 그 문서의 at만 고쳐 다른 휴대폰에 바로 보인다. */
+    fun setTakenAt(dose: Dose, at: Long) = update { Schedule.setTakenAt(it, dose.key, at) }
+
+    /** (v0.4) 기록 취소(확인 창을 거친 뒤에만 부른다). */
+    fun unmark(dose: Dose) = update { Schedule.unmark(it, dose.key) }
 
     fun saveMember(m: Member) = update { d ->
         val exists = d.members.any { it.id == m.id }
@@ -190,6 +199,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     companion object {
         fun newId(): String = UUID.randomUUID().toString().take(12)
 
+        /** 기록 시각: 오늘이면 지금, 다른 날이면 그날의 예정 시각. */
+        fun takenAtFor(date: LocalDate, minute: Int, today: LocalDate, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long =
+            if (date == today) nowMs
+            else date.atStartOfDay(zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli()
+
         fun sampleData(d: AppData, now: LocalDate): AppData {
         val start = now.minusDays(20).toEpochDay()
         val me = Member(newId(), "나", 1, "")
@@ -206,18 +220,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Med(newId(), son.id, "어린이 비타민", "2알", listOf(DoseTime(Slot.MORNING)), startDay = start),
             ),
         )
-        // 예시 기록: 가끔 깜빡한 날이 있고, 최근 6일은 모두 다 먹음
+        // 예시 기록: 가끔 깜빡한 날이 있고, 최근 6일은 모두 다 먹음. 복약 시각은 예정 시각 언저리(0~40분 뒤).
         val rnd = java.util.Random(7)
-        val keys = ArrayList<String>()
+        val intakes = LinkedHashMap<String, Long>()
         var day = LocalDate.ofEpochDay(start)
         while (day.isBefore(now)) {
             val recent = day.isAfter(now.minusDays(7))
             Schedule.dosesOn(withMeds, day).forEach { dose ->
-                if (recent || rnd.nextFloat() > 0.13f) keys += dose.key
+                if (recent || rnd.nextFloat() > 0.13f) {
+                    intakes[dose.key] = takenAtFor(day, dose.minute + rnd.nextInt(41), now, 0L)
+                }
             }
             day = day.plusDays(1)
         }
-        return Schedule.markTaken(withMeds, keys, System.currentTimeMillis())
+        return withMeds.copy(intakes = intakes)
         }
     }
 }

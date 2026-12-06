@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,11 +59,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -115,8 +115,13 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
             }
             list.forEach { dose ->
                 item(key = dose.key) {
-                    val checker = dose.takenBy?.let { id -> data.members.firstOrNull { it.id == id } }
-                    DoseRow(dose, checker, showChecker = data.family != null) { vm.toggle(dose, today) }
+                    val recorder = dose.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
+                    DoseRow(
+                        dose, today, today, recorder,
+                        onMark = { vm.markTaken(dose, today) },
+                        onSetTime = { vm.setTakenAt(dose, it) },
+                        onUnmark = { vm.unmark(dose) },
+                    )
                 }
             }
             item(key = "s-${member.id}") { Spacer(Modifier.height(20.dp)) }
@@ -179,7 +184,7 @@ private fun SummaryStrip(data: AppData, today: LocalDate, byMember: Map<Member, 
                             val inset = sw / 2
                             drawArc(p.paper3, 0f, 360f, false, Offset(inset, inset), Size(size.width - sw, size.height - sw), style = Stroke(sw))
                             if (ring > 0f) drawArc(
-                                p.member(m.color), -90f, 360f * ring, false, Offset(inset, inset),
+                                p.accent, -90f, 360f * ring, false, Offset(inset, inset),
                                 Size(size.width - sw, size.height - sw), style = Stroke(sw, cap = StrokeCap.Round),
                             )
                         }
@@ -266,7 +271,7 @@ private fun MemberHeader(member: Member, list: List<Dose>) {
                         .fillMaxWidth(bar.coerceIn(0f, 1f))
                         .height(6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(p.member(member.color))
+                        .background(p.accent)
                 )
             }
             Spacer(Modifier.height(4.dp))
@@ -290,7 +295,7 @@ private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
     ) {
         Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
-        Text("고르면 체크할 때 누가 체크했는지 가족에게 보여요.", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+        Text("고르면 기록할 때 누가 기록했는지 가족에게 보여요.", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
         Spacer(Modifier.height(10.dp))
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -301,18 +306,6 @@ private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
     }
 }
 
-/** "엄마가 체크 · 오전 8:12" */
-fun checkerLabel(dose: Dose, checker: Member?): String? {
-    val at = dose.takenAt ?: return null
-    val t = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
-    val clock = formatClock(t.hour * 60 + t.minute)
-    return when {
-        checker == null -> null
-        checker.id == dose.member.id -> "직접 체크 · $clock"
-        else -> "${checker.name}${josaIGa(checker.name)} 체크 · $clock"
-    }
-}
-
 /** 받침 있으면 '이', 없으면 '가' */
 fun josaIGa(word: String): String {
     val c = word.lastOrNull() ?: return "가"
@@ -320,88 +313,127 @@ fun josaIGa(word: String): String {
     return if ((c - '가') % 28 != 0) "이" else "가"
 }
 
+/**
+ * 복용 한 줄 (오늘 탭·기록 탭 공용, v0.4).
+ *  - 아직이면 오른쪽 '먹었음' 버튼(또는 줄 전체)을 한 번 눌러 그 순간 시각으로 바로 기록.
+ *  - 기록했으면 '복약 완료 · 복약 오후 9:36 · 아들이 기록'과 '시간 수정' '기록 취소'. 완료 버튼을 다시 눌러도 지워지지 않는다.
+ *  - 약 이름은 기록 뒤에도 흐려지거나 줄이 그어지지 않는다. 가족 색은 얼굴(아바타)에만, 버튼·상태는 강조색 하나.
+ */
 @Composable
-private fun DoseRow(dose: Dose, checker: Member?, showChecker: Boolean, onToggle: () -> Unit) {
+fun DoseRow(
+    dose: Dose,
+    doseDay: LocalDate,
+    today: LocalDate,
+    recorder: Member?,
+    onMark: () -> Unit,
+    onSetTime: (Long) -> Unit,
+    onUnmark: () -> Unit,
+    showMember: Boolean = false,
+) {
     val p = pal()
     val view = LocalView.current
-    // 이 휴대폰에서 누른 것인지 기억: 아니면 다른 가족이 체크한 것 → 줄 전체가 은은하게 빛나는 연출
-    val tappedHere = remember { booleanArrayOf(false) }
-    val lastTaken = remember { booleanArrayOf(dose.taken) }
+    var editing by rememberSaveable(dose.key) { mutableStateOf(false) }
+    var cancelling by rememberSaveable(dose.key) { mutableStateOf(false) }
+    // 이 휴대폰에서 바꾼 것인지 기억: 아니면 다른 가족이 기록·시간 수정한 것 → 줄 전체가 은은하게 빛나는 연출
+    val changedHere = remember { booleanArrayOf(false) }
+    val lastAt = remember { arrayOf(dose.takenAt) }
     val glow = remember { mutableFloatStateOf(-1f) }
-    LaunchedEffect(dose.taken) {
-        if (lastTaken[0] == dose.taken) return@LaunchedEffect
-        lastTaken[0] = dose.taken
-        val remote = !tappedHere[0]
-        tappedHere[0] = false
+    LaunchedEffect(dose.takenAt) {
+        if (lastAt[0] == dose.takenAt) return@LaunchedEffect
+        lastAt[0] = dose.takenAt
+        val remote = !changedHere[0]
+        changedHere[0] = false
         if (dose.taken && remote) {
             frameProgress(AnimConfig.REMOTE_MS) { glow.floatValue = it }
             glow.floatValue = -1f
         }
     }
-    val clickToggle = {
-        tappedHere[0] = true
-        if (!dose.taken) view.confirmHaptic()
-        onToggle()
+    val mark = {
+        if (!dose.taken) {
+            changedHere[0] = true
+            view.confirmHaptic()
+            onMark()
+        }
     }
     val g = glow.floatValue
     val glowAlpha = if (g in 0f..1f) remoteGlow(g) else 0f
+    val big = LocalBigText.current
     Row(
         Modifier
             .fillMaxWidth()
-            .background(p.member(dose.member.color).copy(alpha = 0.22f * glowAlpha))
+            .background(p.accent.copy(alpha = 0.16f * glowAlpha))
             .heightIn(min = 72.dp)
-            .clickable(role = Role.Checkbox, onClick = clickToggle)
+            .then(
+                if (dose.taken) Modifier
+                else Modifier.clickable(role = Role.Button, onClickLabel = "먹었음으로 기록", onClick = mark)
+            )
             .semantics(mergeDescendants = true) {
-                stateDescription = if (dose.taken) "먹음" else "아직"
+                if (!dose.taken) stateDescription = "아직 안 먹음"
             }
             .padding(start = ScreenPad, end = ScreenPad - 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.width(if (LocalBigText.current) 84.dp else 64.dp)) {
-            val slot = dose.time.slot
-            Text(
-                slot?.label ?: formatClock(dose.minute).substringBefore(' '),
-                style = MaterialTheme.typography.labelLarge, color = p.ink2, maxLines = 1,
-            )
-            Text(
-                formatClock(dose.minute).substringAfter(' '),
-                style = MaterialTheme.typography.bodySmall, color = p.ink3, maxLines = 1,
-            )
+        if (showMember) {
+            Avatar(dose.member, 32.dp, Modifier.align(Alignment.Top).padding(top = 14.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(
             Modifier
                 .weight(1f)
                 .padding(vertical = 12.dp)
         ) {
-            Text(
-                dose.med.name,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (dose.taken) p.ink3 else p.ink,
-                textDecoration = if (dose.taken) TextDecoration.LineThrough else null,
-            )
-            val sub = listOf(dose.med.amount, dose.med.memo).filter { it.isNotBlank() }.joinToString(" · ")
+            Text(dose.med.name, style = MaterialTheme.typography.titleMedium, color = p.ink)
+            val sub = listOfNotNull(
+                dose.member.name.takeIf { showMember },
+                dose.med.amount.ifBlank { null },
+                dose.med.memo.ifBlank { null },
+            ).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodyMedium, color = p.ink3)
-            val who = if (showChecker && dose.taken) checkerLabel(dose, checker) else null
-            if (who != null && checker != null) {
-                // 다른 가족이 체크한 순간에는 이름표가 살짝 밀려 들어온다
+            Text(plannedLabel(dose), style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+            if (dose.taken) {
+                // 다른 가족이 기록한 순간에는 기록 정보가 살짝 밀려 들어온다
                 val slide = if (g in 0f..1f) 1f - easeOutCubic((g / 0.4f).coerceAtMost(1f)) else 0f
-                Row(
-                    Modifier
-                        .padding(top = 4.dp)
+                TakenInfo(
+                    dose, doseDay, recorder,
+                    onEditTime = { editing = true },
+                    onCancel = { cancelling = true },
+                    modifier = Modifier
+                        .padding(top = 8.dp)
                         .graphicsLayer { translationX = -24.dp.toPx() * slide; alpha = 1f - slide },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Avatar(checker, 18.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        who,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (checker.id != dose.member.id) p.member(checker.color) else p.ink3,
-                    )
-                }
+                )
             }
         }
-        CheckButton(dose.taken, p.member(dose.member.color), clickToggle)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CheckButton(
+                dose.taken, p.accent,
+                onClick = if (dose.taken) null else mark,
+                size = if (showMember) (if (big) 48.dp else 40.dp) else (if (big) 64.dp else 52.dp),
+            )
+            if (!dose.taken) {
+                Text(
+                    "먹었음", style = MaterialTheme.typography.labelMedium, color = p.accent,
+                    maxLines = 1, softWrap = false,
+                    modifier = Modifier.offset(y = (-6).dp),
+                )
+            }
+        }
+    }
+
+    if (editing) {
+        EditTakenTimeDialog(dose, doseDay, today, onDismiss = { editing = false }) { at ->
+            editing = false
+            if (at != dose.takenAt) {
+                changedHere[0] = true
+                onSetTime(at)
+            }
+        }
+    }
+    if (cancelling) {
+        CancelRecordDialog(dose, onDismiss = { cancelling = false }) {
+            cancelling = false
+            changedHere[0] = true
+            onUnmark()
+        }
     }
 }
 
@@ -410,7 +442,7 @@ private fun DoseRow(dose: Dose, checker: Member?, showChecker: Boolean, onToggle
  * 모두 프레임 시각 기반이라 애니메이터 배율이 0이어도 그대로 보인다.
  */
 @Composable
-fun CheckButton(taken: Boolean, color: Color, onClick: () -> Unit, size: Dp = if (LocalBigText.current) 64.dp else 52.dp) {
+fun CheckButton(taken: Boolean, color: Color, onClick: (() -> Unit)?, size: Dp = if (LocalBigText.current) 64.dp else 52.dp) {
     val p = pal()
     val fill = remember { mutableFloatStateOf(if (taken) 1f else 0f) }
     val burst = remember { mutableFloatStateOf(-1f) }
@@ -439,8 +471,9 @@ fun CheckButton(taken: Boolean, color: Color, onClick: () -> Unit, size: Dp = if
         Modifier
             .size(size + 20.dp)
             .clip(RoundedCornerShape(50))
-            .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { contentDescription = if (taken) "먹음, 눌러서 취소" else "먹었으면 누르기" },
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            // 줄(DoseRow)이 약 이름·상태와 '먹었음' 동작을 한 번에 읽어 주므로 버튼은 따로 읽지 않는다
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(size + 20.dp)) {

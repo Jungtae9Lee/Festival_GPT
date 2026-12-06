@@ -162,6 +162,39 @@ test('복용 기록: 문서 id·byUid·kind가 맞아야 한다', async () => {
   await assertFails(setDoc(doc(a, 'families', FID, 'logs', LOG_ID), doseLog('alice', { time: 'S:NOON' })));
 });
 
+test('(v0.4) 복약 시각 수정: 같은 가족은 at만 고칠 수 있고 다른 휴대폰에서 읽힌다', async () => {
+  await createFamily();
+  await seed(['families', FID, 'users', 'bob'], { meId: 'son', joinedAt: Timestamp.now(), code: CODE });
+  const dayMs = 20427 * 86400000;
+  await assertSucceeds(setDoc(doc(db('alice'), 'families', FID, 'logs', LOG_ID), doseLog('alice', { at: dayMs + 8 * 3600_000 })));
+  // 아들 폰에서 엄마가 남긴 기록의 시각을 오후 9:36으로 고침
+  const fixed = dayMs + (21 * 60 + 36) * 60_000;
+  await assertSucceeds(updateDoc(doc(db('bob'), 'families', FID, 'logs', LOG_ID), { at: fixed }));
+  const snap = await getDoc(doc(db('alice'), 'families', FID, 'logs', LOG_ID));
+  if (snap.data().at !== fixed) throw new Error('고친 시각이 보여야 함');
+  if (snap.data().by !== 'mom' || snap.data().byUid !== 'alice') throw new Error('기록한 사람은 그대로여야 함');
+});
+
+test('(v0.4) 복약 시각 수정: 다른 필드·이상한 시각·다른 가족은 거부', async () => {
+  await createFamily();
+  await seed(['families', FID, 'users', 'bob'], { meId: 'son', joinedAt: Timestamp.now(), code: CODE });
+  await seed(['families', 'other', 'users', 'eve'], { meId: null, joinedAt: Timestamp.now(), code: '' });
+  const dayMs = 20427 * 86400000;
+  await assertSucceeds(setDoc(doc(db('alice'), 'families', FID, 'logs', LOG_ID), doseLog('alice', { at: dayMs })));
+  const ref = (uid) => doc(db(uid), 'families', FID, 'logs', LOG_ID);
+  await assertFails(updateDoc(ref('bob'), { at: dayMs + 60_000, by: 'son' }));      // 기록자 바꾸기
+  await assertFails(updateDoc(ref('bob'), { byUid: 'bob' }));
+  await assertFails(updateDoc(ref('bob'), { day: 20428 }));                           // 다른 날로 옮기기
+  await assertFails(updateDoc(ref('bob'), { at: 'nine' }));                           // 숫자가 아님
+  await assertFails(updateDoc(ref('bob'), { at: dayMs + 10 * 86400000 }));            // 열흘 뒤
+  await assertFails(updateDoc(ref('bob'), { at: dayMs - 5 * 86400000 }));             // 닷새 전
+  await assertFails(updateDoc(ref('bob'), { note: 'x' }));                            // 모르는 필드
+  await assertFails(updateDoc(doc(db('eve'), 'families', FID, 'logs', LOG_ID), { at: dayMs + 60_000 }));
+  await assertFails(updateDoc(doc(anon(), 'families', FID, 'logs', LOG_ID), { at: dayMs + 60_000 }));
+  // 없는 기록은 update로 만들 수 없다
+  await assertFails(updateDoc(doc(db('bob'), 'families', FID, 'logs', '20428_vit_S:MORNING'), { at: dayMs }));
+});
+
 // ---------- 초대 코드 ----------
 
 test('초대 코드: 구성원만, 2시간 이내 만료로 만든다', async () => {

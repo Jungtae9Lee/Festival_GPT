@@ -181,13 +181,83 @@ class SyncTest {
     }
 
     @Test
-    fun checkerLabelAndJosa() {
+    fun recorderLabelAndJosa() {
         assertEquals("이", josaIGa("민준"))
         assertEquals("가", josaIGa("엄마"))
         assertEquals("가", josaIGa("Dad"))
-        val d = Schedule.toggle(base, key, 0L, "mom")
+        val d = Schedule.markTaken(base, listOf(key), 0L, "mom")
         val dose = Schedule.dosesOn(d, day, "son").first { it.key == key }
-        assertTrue(checkerLabel(dose, mom)!!.startsWith("엄마가 체크 · "))
-        assertTrue(checkerLabel(dose, son)!!.startsWith("직접 체크"))
+        assertEquals("엄마가 기록", recorderLabel(dose, mom))
+        assertEquals("본인이 기록", recorderLabel(dose, son))
+        assertNull(recorderLabel(dose, null))
+        assertEquals("아침 · 예정 오전 8:00", plannedLabel(dose))
+        val fixed = Schedule.dosesOn(d, day, "son").first { it.time.slot == null }
+        assertEquals("예정 오후 1:30", plannedLabel(fixed))
+    }
+
+    // ---------- v0.4: 한 번 눌러 기록, 시간 수정, 기록 취소 ----------
+
+    private val zone = java.time.ZoneId.of("Asia/Seoul")
+    private fun ms(d: LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun markTakenTwiceKeepsFirstRecord() {
+        val d1 = Schedule.markTaken(base, listOf(key), 5L, "mom")
+        val d2 = Schedule.markTaken(d1, listOf(key), 9L, "son")
+        assertEquals(5L, d2.intakes[key])
+        assertEquals("mom", d2.checkedBy[key])
+    }
+
+    @Test
+    fun setTakenAtChangesOnlyTime() {
+        val d = Schedule.markTaken(base, listOf(key), ms(day, 8, 0), "mom")
+        val fixed = Schedule.setTakenAt(d, key, ms(day, 21, 36))
+        assertEquals(ms(day, 21, 36), fixed.intakes[key])
+        assertEquals("mom", fixed.checkedBy[key])
+        // 기록이 없는 것은 시간 수정으로 생기지 않는다
+        val other = Schedule.intakeKey(day, "vit", DoseTime(minute = 13 * 60 + 30))
+        assertEquals(fixed, Schedule.setTakenAt(fixed, other, 1L))
+        // 표시: "복약 오후 9:36", 다른 날이면 날짜도
+        assertEquals("복약 오후 9:36", takenLabel(ms(day, 21, 36), day, zone))
+        assertEquals("복약 12월 6일 오전 12:20", takenLabel(ms(day.plusDays(1), 0, 20), day, zone))
+    }
+
+    @Test
+    fun timeEditBecomesFirestoreUpdateOfAtOnly() {
+        val d = Schedule.markTaken(base, listOf(key), 100L, "mom")
+        val fixed = Schedule.setTakenAt(d, key, 200L)
+        val ops = FamilySchema.diff(d, fixed, "uid-b")
+        assertEquals(listOf(FamilySchema.Op.Update("logs", FamilySchema.logId(key), mapOf("at" to 200L))), ops)
+        // 같은 시각으로 저장하면 아무것도 안 보낸다
+        assertTrue(FamilySchema.diff(d, Schedule.setTakenAt(d, key, 100L), "uid-b").isEmpty())
+        // 다른 휴대폰이 고친 시각이 들어오면 기록한 사람은 그대로, 시각만 바뀐다
+        val merged = FamilySchema.merge(d.copy(family = FamilyLink("f")), FamilySchema.Remote(
+            people = listOf(mom to 0, son to 1), meds = listOf(vit), logs = mapOf(key to (200L to "mom")), windowStart = 0,
+        ))
+        assertEquals(200L, merged.intakes[key])
+        assertEquals("mom", merged.checkedBy[key])
+    }
+
+    @Test
+    fun unmarkDeletesRecord() {
+        val d = Schedule.markTaken(base, listOf(key), 100L, "mom")
+        val off = Schedule.unmark(d, key)
+        assertFalse(key in off.intakes)
+        assertFalse(key in off.checkedBy)
+        assertEquals(listOf(FamilySchema.Op.Delete("logs", FamilySchema.logId(key))), FamilySchema.diff(d, off, "u"))
+    }
+
+    @Test
+    fun takenAtDefaultsAndEditLimits() {
+        val now = ms(day, 21, 36)
+        // 오늘은 누른 순간, 지난 날은 그날 예정 시각
+        assertEquals(now, AppViewModel.takenAtFor(day, 8 * 60, day, now, zone))
+        assertEquals(ms(day.minusDays(2), 18, 30), AppViewModel.takenAtFor(day.minusDays(2), 18 * 60 + 30, day, now, zone))
+        // 고를 수 있는 날: 하루 전 ~ 하루 뒤, 오늘을 넘지 않음
+        assertEquals(day.minusDays(1)..day, editableDays(day, day))
+        assertEquals(day.minusDays(4)..day.minusDays(2), editableDays(day.minusDays(3), day))
+        // 아직 오지 않은 시각은 저장 안 됨
+        assertNull(editedTakenAt(day, 22 * 60, now, zone))
+        assertEquals(ms(day, 21, 0), editedTakenAt(day, 21 * 60, now, zone))
     }
 }
