@@ -17,6 +17,8 @@ data class ParkingState(
     val current: ParkingSession?,
     val history: List<ParkingSession>,
     val settings: AppSettings,
+    val watchTargets: List<WatchTarget> = emptyList(),
+    val lastCheck: SpotCheck? = null,
 )
 
 /** 모든 데이터는 기기 안 DataStore(Preferences)에 JSON 문자열로 저장한다. */
@@ -29,6 +31,8 @@ class ParkingRepository(private val context: Context) {
         val REMINDER = intPreferencesKey("reminder_hours")
         val LOT_NAME = stringPreferencesKey("lot_name")
         val LOT_FLOORS = stringPreferencesKey("lot_floors")
+        val WATCH = stringPreferencesKey("watch_targets")
+        val LAST_CHECK = stringPreferencesKey("last_spot_check")
     }
 
     val state: Flow<ParkingState> = store.data.map { it.toState() }
@@ -46,7 +50,17 @@ class ParkingRepository(private val context: Context) {
                     floors = ParkingLogic.decodeFloors(this[Keys.LOT_FLOORS]),
                 ),
             ),
+            watchTargets = SpotCodec.decodeTargets(this[Keys.WATCH]),
+            lastCheck = SpotCodec.decodeCheck(this[Keys.LAST_CHECK]),
         )
+    }
+
+    suspend fun setWatchTargets(list: List<WatchTarget>) {
+        store.edit { it[Keys.WATCH] = SpotCodec.encodeTargets(list) }
+    }
+
+    suspend fun setLastCheck(c: SpotCheck) {
+        store.edit { it[Keys.LAST_CHECK] = SpotCodec.encodeCheck(c) }
     }
 
     /** 새 주차 시작. 이전 주차가 남아 있으면 그 시각으로 종료 처리해 기록으로 옮긴다. */

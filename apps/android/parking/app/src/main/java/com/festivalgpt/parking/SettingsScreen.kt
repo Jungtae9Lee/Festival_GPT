@@ -73,12 +73,20 @@ fun SettingsScreen(vm: ParkingViewModel, st: ParkingState) {
             )
             LotEditor(st.settings.lot, vm::setLot)
 
+            SectionLabel("남은 자리 확인 (아우어티)")
+            Text(
+                "아우어티 캠퍼스 화면에 보이는 건물 이름과 층을 저장하세요. 자리 확인 때 그 층의 남은 자리가 기준 이하로 읽히면 알려 줘요.",
+                style = Type.caption, color = p.ink3, modifier = Modifier.padding(bottom = 6.dp),
+            )
+            WatchTargetsEditor(vm, st)
+
             SectionLabel("권한과 데이터")
             InfoRow("위치", "‘현재 위치도 저장’을 켤 때만 물어요. 야외 주차 위치를 지도 앱 길 안내에 쓰고, 백그라운드 추적은 하지 않아요.")
             InfoRow("알림", "경과 알림을 켤 때만 물어요(Android 13 이상).")
             InfoRow("카메라", "권한을 받지 않아요. 휴대폰 기본 카메라 앱으로 찍은 사진 한 장만 받아요.")
             InfoRow("글자 읽기", "사진 속 층·구역 표지는 앱에 들어 있는 글자 인식 모델(Google ML Kit)로 이 기기 안에서 읽어요. 사진을 밖으로 보내지 않아요.")
             InfoRow("사진", "앨범 선택기로 고른 사진 한 장만 앱 안으로 복사해요. 갤러리 전체를 읽지 않아요.")
+            InfoRow("화면 공유", "‘자리 확인’을 누르고 Android 화면 공유를 허용했을 때만 써요. 알림의 ‘지금 읽기’를 누를 때마다 화면 한 장만 기기 안에서 읽고, 끝내기나 5분 뒤 공유를 멈춰요. 아우어티 서버에 접속하거나 그 앱을 대신 조작하지 않아요.")
             InfoRow("데이터", "모든 기록은 이 기기 안에만 저장돼요. 인터넷을 쓰지 않고 서버도 없어요. 앱을 지우면 함께 지워져요.")
 
             SectionLabel("위젯")
@@ -91,8 +99,8 @@ fun SettingsScreen(vm: ParkingViewModel, st: ParkingState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FloorTile("P", Type.title, radius = 10.dp, pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp))
                 Column(Modifier.padding(start = 12.dp)) {
-                    Text("어디 댔지  v0.2", style = Type.heading, color = p.ink)
-                    Text("주차 위치 기억 · 버전 0.2 (2)", style = Type.caption, color = p.ink3)
+                    Text("어디 댔지  v0.3", style = Type.heading, color = p.ink)
+                    Text("주차 위치 기억 · 버전 0.3 (3)", style = Type.caption, color = p.ink3)
                 }
             }
             Text("글꼴: Pretendard (SIL Open Font License 1.1) · 글자 인식: Google ML Kit", style = Type.caption, color = p.ink3, modifier = Modifier.padding(top = 12.dp))

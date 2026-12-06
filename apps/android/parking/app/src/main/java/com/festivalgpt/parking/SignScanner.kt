@@ -37,4 +37,28 @@ object SignScanner {
             recognizer.close()
         }
     }
+
+    /** 화면 캡처 한 장의 글자 줄(위→아래, 왼→오른 순서). 실패하면 null. */
+    suspend fun readScreen(bmp: android.graphics.Bitmap): List<OcrLine>? {
+        val recognizer = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+        return try {
+            suspendCancellableCoroutine { cont ->
+                recognizer.process(InputImage.fromBitmap(bmp, 0))
+                    .addOnSuccessListener { text ->
+                        val lines = text.textBlocks.flatMap { it.lines }.map { l ->
+                            val b = l.boundingBox
+                            OcrLine(l.text, b?.left ?: 0, b?.top ?: 0, b?.right ?: 0, b?.bottom ?: 0)
+                        }.sortedWith(compareBy({ it.top / 24 }, { it.left }))
+                        if (cont.isActive) cont.resume(lines)
+                    }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(null) }
+            }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } finally {
+            recognizer.close()
+        }
+    }
 }

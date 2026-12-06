@@ -13,9 +13,10 @@ android {
         applicationId = "com.festivalgpt.parking"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
         // 글자 인식(ML Kit 번들) 네이티브 라이브러리는 실제 폰 CPU(ARM)만 넣는다. x86은 에뮬레이터 전용이라 제외(약 -23MB).
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
@@ -55,4 +56,6 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }

@@ -253,6 +253,23 @@ class ParkingViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setLot(lot: FavoriteLot) = viewModelScope.launch { repo.setLot(lot) }
 
+    /** 지켜볼 건물 저장. 같은 건물(이름 비교)이 있으면 바꾼다. */
+    fun saveWatchTarget(t: WatchTarget, replacing: String? = null) {
+        val name = t.building.trim().replace(Regex("\\s+"), " ").take(WatchTarget.MAX_NAME)
+        if (name.isEmpty()) return
+        val target = t.copy(building = name, threshold = t.threshold.coerceIn(0, 99_999))
+        viewModelScope.launch {
+            val list = repo.snapshot().watchTargets.filterNot {
+                OurtParser.buildingKey(it.building) == OurtParser.buildingKey(name) || (replacing != null && it.building == replacing)
+            }
+            repo.setWatchTargets((list + target).take(WatchTarget.MAX_TARGETS))
+        }
+    }
+
+    fun removeWatchTarget(building: String) = viewModelScope.launch {
+        repo.setWatchTargets(repo.snapshot().watchTargets.filterNot { it.building == building })
+    }
+
     companion object {
         const val MIN_SCAN_MS = 1400L
     }

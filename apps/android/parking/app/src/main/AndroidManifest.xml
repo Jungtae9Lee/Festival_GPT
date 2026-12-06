@@ -10,6 +10,15 @@
     <!-- ML Kit 라이브러리가 사용 통계 전송용으로 넣는 인터넷 권한을 뺀다. 글자 인식은 앱 안 모델로만 한다. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
+    <!-- 자리 확인: 사용자가 버튼을 누르고 시스템 화면 캡처 동의를 한 뒤에만, 화면 한 장을 읽는 동안 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
+    <!-- 아우어티 앱이 설치됐는지 확인하고 여는 것만 한다(그 앱 안은 자동화하지 않음). -->
+    <queries>
+        <package android:name="com.ourt.ourt_app" />
+    </queries>
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
@@ -32,6 +41,19 @@
         </activity>
 
         <receiver android:name=".ReminderReceiver" android:exported="false" />
+
+        <service
+            android:name=".SpotCheckService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <activity
+            android:name=".ReadNowActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
             android:name=".ParkingWidgetProvider"

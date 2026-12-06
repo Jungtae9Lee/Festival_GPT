@@ -91,6 +91,7 @@ fun HomeScreen(vm: ParkingViewModel, st: ParkingState) {
                 }
             }
         }
+        item { SpotCheckCard(vm, st, Modifier.widthIn(max = 560.dp)) }
         item {
             SectionLabel("최근 기록", Modifier.widthIn(max = 560.dp).padding(top = 12.dp), trailing = if (st.history.isEmpty()) null else "${st.history.size}건")
         }
