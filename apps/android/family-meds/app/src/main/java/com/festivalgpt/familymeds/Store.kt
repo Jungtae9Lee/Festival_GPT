@@ -77,7 +77,7 @@ object Repo {
         val old = before
         if (fam != null && old != null && old.family?.familyId == fam.familyId && Cloud.available) {
             val uid = Cloud.currentUid() ?: runCatching { Cloud.uid() }.getOrNull()
-            if (uid != null) Cloud.push(fam.familyId, FamilySchema.diff(old, result, uid))
+            if (uid != null) Cloud.push(fam.familyId, FamilySchema.diff(old, result, uid), old, result)
         }
         Reminders.reschedule(ctx.applicationContext, result)
         return result

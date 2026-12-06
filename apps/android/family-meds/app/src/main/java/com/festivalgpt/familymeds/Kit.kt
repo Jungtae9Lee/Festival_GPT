@@ -1,5 +1,11 @@
 package com.festivalgpt.familymeds
 
+import androidx.compose.ui.composed
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -57,6 +63,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -254,7 +261,7 @@ fun Spinner(color: Color, size: Dp = 22.dp, modifier: Modifier = Modifier) {
 @Composable
 fun BottomCta(modifier: Modifier = Modifier, hint: String? = null, content: @Composable RowScope.() -> Unit) {
     val p = pal()
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().snackAnchor()) {
         // 위쪽 옅은 띠: 자리를 차지하지 않고 스크롤 내용 위에 겹친다
         Box(Modifier.fillMaxWidth().height(0.dp)) {
             Box(
@@ -459,6 +466,12 @@ fun TodaySkeleton() {
 
 // ---------------------------------------------------------------- 탭 화면 머리
 
+/** (round3) 탭 화면 헤더가 목록 위를 얼마나 덮는지(px). 목록 안 항목으로 스크롤할 때 이만큼 더 내려 둔다. */
+class TabPageInfo {
+    var overlapPx by mutableIntStateOf(0)
+        internal set
+}
+
 /**
  * 탭 화면 (v0.9): 고정 상단 바(상태 표시줄 + 56dp) + 큰 제목.
  * 스크롤하면 큰 제목이 접히고 상단 바에 작은 제목·구분선이 나타난다(Apple Large Title / M3 top app bar).
@@ -471,40 +484,49 @@ fun TabPage(
     state: LazyListState = rememberLazyListState(),
     actions: @Composable RowScope.() -> Unit = {},
     showTitle: Boolean = true,
+    info: TabPageInfo? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val p = pal()
     val density = LocalDensity.current
-    val threshold = with(density) { 40.dp.toPx() }
-    val collapse by remember(state) {
-        derivedStateOf {
-            if (!showTitle) 1f
-            else if (state.firstVisibleItemIndex > 0) 1f
-            else (state.firstVisibleItemScrollOffset / threshold).coerceIn(0f, 1f)
-        }
-    }
-    val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 4 } }
     // (round2) 헤더는 목록 위에 겹쳐 둔다. 도구 버튼이 없는 탭은 첫 화면에서 빈 56dp를 비워 두지 않고 큰 제목을 바로 위로 당긴다.
-    // 스크롤하면 헤더 면이 차오르며 작은 제목·1dp 구분선이 고정된다. 제목은 의미 트리에 하나만(큰 제목 ↔ 작은 제목).
     var hasActions by remember { mutableStateOf(false) }
     val topPad = if (hasActions || !showTitle) 56.dp else Space.m
+    val overlap = with(density) { (56.dp - topPad).roundToPx() }
+    SideEffect { info?.overlapPx = overlap }
+    // (round3 P2-3) 큰 제목과 작은 제목은 한 자리에서 바꿔 낀다: 큰 제목이 헤더 밑으로 다 들어간 뒤에야
+    // 헤더 면이 차고 작은 제목이 나온다(두 제목이 함께 보이는 순간이 없다).
+    var titleH by remember { mutableIntStateOf(0) }
+    val hidden by remember(state) {
+        derivedStateOf {
+            !showTitle || state.firstVisibleItemIndex > 0 ||
+                (titleH > 0 && state.firstVisibleItemScrollOffset >= titleH - overlap)
+        }
+    }
+    val shown = remember { mutableFloatStateOf(if (hidden) 1f else 0f) }
+    LaunchedEffect(hidden) {
+        val from = shown.floatValue
+        val to = if (hidden) 1f else 0f
+        motionProgress(140) { shown.floatValue = from + (to - from) * it }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(), state = state,
             contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topPad),
         ) {
-            if (showTitle) item(key = "__title") { LargeTitle(title, sub, Modifier.alpha(1f - collapse * 0.6f), heading = collapse < 0.5f) }
+            if (showTitle) item(key = "__title") {
+                LargeTitle(title, sub, Modifier.onSizeChanged { titleH = it.height }, heading = !hidden)
+            }
             content()
         }
-        Column(
-            Modifier.fillMaxWidth()
-                .background(p.paper.copy(alpha = if (hasActions || !showTitle) 1f else collapse))
-                .statusBarsPadding()
-        ) {
+        Column(Modifier.fillMaxWidth()) {
+            // 상태 표시줄 칸은 늘 바탕색: 큰 제목이 시계·배터리 아래로 비쳐 보이지 않게
+            Box(Modifier.fillMaxWidth().background(p.paper).statusBarsPadding())
             Row(
                 Modifier
                     .fillMaxWidth()
                     .height(56.dp)
+                    .background(p.paper.copy(alpha = if (hasActions || hidden) 1f else 0f))
                     .padding(start = ScreenPad, end = Space.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -514,15 +536,15 @@ fun TabPage(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .alpha(collapse)
-                        .then(if (collapse < 0.5f) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
+                        .graphicsLayer { alpha = if (hidden) shown.floatValue else 0f }
+                        .then(if (!hidden) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
                 )
                 Row(
                     Modifier.onSizeChanged { hasActions = it.width > 0 },
                     verticalAlignment = Alignment.CenterVertically,
                 ) { actions() }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(p.rule.copy(alpha = if (scrolled) 1f else 0f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.rule.copy(alpha = if (hidden) 1f else 0f)))
         }
     }
 }
@@ -556,7 +578,8 @@ fun AppDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
     danger: Boolean = false,
-    dismissLabel: String = "닫기",
+    /** null이면 확인 버튼 하나(알림만 하는 대화상자) */
+    dismissLabel: String? = "닫기",
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val p = pal()
@@ -594,7 +617,9 @@ fun AppDialog(
                 }
                 content?.invoke(this)
                 Spacer(Modifier.height(Space.xxl))
-                if (big) {
+                if (dismissLabel == null) {
+                    AppButton(confirm, { close(onConfirm) }, Modifier.fillMaxWidth(), kind = if (danger) BtnKind.DANGER else BtnKind.PRIMARY, size = BtnSize.M)
+                } else if (big) {
                     AppButton(confirm, { close(onConfirm) }, Modifier.fillMaxWidth(), kind = if (danger) BtnKind.DANGER else BtnKind.PRIMARY, size = BtnSize.M)
                     Spacer(Modifier.height(Space.s))
                     AppButton(dismissLabel, { close(onDismiss) }, Modifier.fillMaxWidth(), kind = BtnKind.SECONDARY, size = BtnSize.M)
@@ -835,13 +860,32 @@ object Snack {
     }
 }
 
+/** (round3 P2-4) 스낵바 기준선: 화면 아래에 붙은 탭 막대·고정 버튼이 자기 윗변(창 기준 px)을 등록한다. */
+object SnackAnchors {
+    internal val tops = androidx.compose.runtime.mutableStateMapOf<Any, Float>()
+}
+
+fun Modifier.snackAnchor(): Modifier = composed {
+    val id = remember { Any() }
+    DisposableEffect(id) { onDispose { SnackAnchors.tops.remove(id) } }
+    onGloballyPositioned { SnackAnchors.tops[id] = it.boundsInWindow().top }
+}
+
 /**
  * 스낵바 자리. 아래에서 살짝 올라오며 나타나고(220ms) 정한 시간 뒤 사라진다. TalkBack이 바로 읽는다.
  * 동작(되돌리기)을 누르면 바로 닫힌다.
  */
 @Composable
-fun SnackHost(bottom: Dp, modifier: Modifier = Modifier) {
+fun SnackHost(modifier: Modifier = Modifier) {
     val p = pal()
+    // (round3 P2-4) 고정 오프셋 대신 실제 아래 탭·고정 버튼의 윗변, 키보드, 내비게이션 바 중 가장 높은 것 위에
+    val density = LocalDensity.current
+    val windowH = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+    val ime = WindowInsets.ime.getBottom(density)
+    val nav = WindowInsets.navigationBars.getBottom(density)
+    val anchorTop = SnackAnchors.tops.values.minOrNull()
+    val liftPx = maxOf(anchorTop?.let { windowH - it } ?: 0f, ime.toFloat(), nav.toFloat())
+    val bottom = with(density) { liftPx.toDp() } + Space.m
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val msg by Snack.state.collectAsStateLifecycleFree()
     var shown by remember { mutableStateOf<SnackMsg?>(null) }
@@ -886,7 +930,6 @@ fun SnackHost(bottom: Dp, modifier: Modifier = Modifier) {
         // (round2) 큰 글자: 문장을 한 줄 전체로 쓰고 동작은 아랫줄 오른쪽에(‘기록했어 / 요’로 끊기지 않게)
         Column(
             modifier
-                .navigationBarsPadding()
                 .padding(start = ScreenPad, end = ScreenPad, bottom = bottom)
                 .widthIn(max = 600.dp)
                 .fillMaxWidth()
@@ -906,7 +949,6 @@ fun SnackHost(bottom: Dp, modifier: Modifier = Modifier) {
     }
     Row(
         modifier
-            .navigationBarsPadding()
             .padding(start = ScreenPad, end = ScreenPad, bottom = bottom)
             .widthIn(max = 600.dp)
             .fillMaxWidth()

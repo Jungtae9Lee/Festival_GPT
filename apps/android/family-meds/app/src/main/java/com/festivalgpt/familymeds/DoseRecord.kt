@@ -340,17 +340,19 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
     val range = editableDays(doseDay, today)
     val days = generateSequence(range.start) { it.plusDays(1) }.takeWhile { it <= range.endInclusive }.toList()
     var day by rememberSaveable { mutableStateOf(at.toLocalDate().coerceIn(range.start, range.endInclusive).toEpochDay()) }
-    val time = rememberTimePickerState(at.hour, at.minute, is24Hour = is24h())
+    val time = rememberTimeEntry(at.hour * 60 + at.minute)
     val pickDay = LocalDate.ofEpochDay(day)
-    // (round2) 고르는 동안 바로 판단하고, 이유는 저장 버튼 바로 위에
-    val picked = editedTakenAt(pickDay, time.hour * 60 + time.minute, System.currentTimeMillis(), zone)
+    // (round3) 숫자 칸이 비었거나 범위를 벗어나면 저장하지 않는다 — 이유는 칸 아래에. 미래 시각이면 저장 버튼 바로 위에.
+    val draft = time.result
+    val picked = draft.minuteOfDay?.let { editedTakenAt(pickDay, it, System.currentTimeMillis(), zone) }
+    fun submit(sheet: SheetScope) { picked?.let { ms -> sheet.close { onSave(ms) } } }
 
     AppBottomSheet(
         onDismiss = onDismiss,
         title = "복약 시간 수정",
         sub = "${dose.member.name} · ${dose.med.name} · ${plannedLabel(dose)}",
         actions = { sheet ->
-            if (picked == null) {
+            if (draft.valid && picked == null) {
                 Text(
                     "아직 오지 않은 시각이에요. 지금보다 앞선 시각을 골라 주세요.",
                     style = MaterialTheme.typography.bodyMedium, color = p.danger,
@@ -360,10 +362,10 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
             }
             SheetActions {
                 AppButton("닫기", { sheet.close() }, Modifier.weight(1f), kind = BtnKind.SECONDARY)
-                AppButton("저장", { picked?.let { ms -> sheet.close { onSave(ms) } } }, Modifier.weight(2f), enabled = picked != null)
+                AppButton("저장", { submit(sheet) }, Modifier.weight(2f), enabled = picked != null)
             }
         },
-    ) {
+    ) { sheet ->
         Column(Modifier.padding(horizontal = Space.xxl)) {
             if (days.size > 1) {
                 Text("날짜", style = MaterialTheme.typography.titleSmall, color = p.ink2)
@@ -379,17 +381,17 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
             Spacer(Modifier.height(Space.s))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Chip("예정 시각 ${formatClock(dose.minute)}", false, {
-                    day = doseDay.toEpochDay(); time.hour = dose.minute / 60; time.minute = dose.minute % 60
+                    day = doseDay.toEpochDay(); time.set(dose.minute)
                 })
                 if (range.contains(today)) {
                     Chip("지금", false, {
                         val n = java.time.LocalTime.now()
-                        day = today.toEpochDay(); time.hour = n.hour; time.minute = n.minute
+                        day = today.toEpochDay(); time.set(n.hour * 60 + n.minute)
                     })
                 }
             }
             Spacer(Modifier.height(Space.l))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AppTimePicker(time) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimeEntryField(time, onDone = { submit(sheet) }) }
         }
     }
 }

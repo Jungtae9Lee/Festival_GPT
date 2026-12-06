@@ -59,14 +59,54 @@ fun rememberSyncFacts(vm: AppViewModel, data: AppData): SyncView.Facts {
     val pending by vm.cloudPending.collectAsStateWithLifecycle()
     val failed by vm.cloudFailed.collectAsStateWithLifecycle()
     val err by vm.cloudError.collectAsStateWithLifecycle()
+    val problem by vm.cloudProblem.collectAsStateWithLifecycle()
     val fid = data.family?.familyId
     return SyncView.Facts(
         status = status,
         loaded = data.family?.loaded ?: true,
         pending = pending,
-        failed = failed.filter { it.fid == fid }.map { it.label },
+        failed = failed.filter { it.fid == fid },
         lastServerAt = data.family?.syncedAt ?: 0L,
         error = err,
+        problem = problem,
+    )
+}
+
+/** (round3) '새 초대 코드로 참여' — 참여 화면으로 가는 길은 App이 정한다 */
+val LocalRejoin = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
+
+/** (round3) 상태 줄·불러오기 화면 공통 버튼: 비교하고 다시 보내기 / 다시 연결 / 새 초대 코드로 참여 */
+@Composable
+fun SyncActionButtons(vm: AppViewModel, action: SyncView.Action, modifier: Modifier = Modifier) {
+    val p = pal()
+    val rejoin = LocalRejoin.current
+    val retrying by vm.retrying.collectAsStateWithLifecycle()
+    when (action) {
+        SyncView.Action.NONE -> Unit
+        SyncView.Action.RETRY -> androidx.compose.foundation.layout.FlowRow(
+            modifier, horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            SmallButton(if (retrying) "비교하는 중…" else "비교하고 다시 보내기", { vm.retryFailed() }, a11y = "가족 기록과 비교한 뒤 받지 않은 변경 다시 보내기")
+            TextAction("가족 기록대로 두기", { vm.dismissFailed() }, color = p.ink2)
+        }
+        SyncView.Action.RECONNECT -> Row(modifier) { SmallButton("다시 연결", { vm.reconnect() }, a11y = "가족 서버에 다시 연결") }
+        SyncView.Action.REJOIN -> Row(modifier) { SmallButton("새 초대 코드로 참여", rejoin, a11y = "새 초대 코드로 가족에 다시 참여") }
+    }
+}
+
+/** (round3) '비교하고 다시 보내기' 결과: 무엇을 보냈고 무엇을 가족 기록대로 뒀는지 */
+@Composable
+fun RetryReportDialog(vm: AppViewModel) {
+    val report by vm.retryReport.collectAsStateWithLifecycle()
+    val lines = report ?: return
+    AppDialog(
+        title = "가족 기록과 비교했어요",
+        body = lines.joinToString("\n\n"),
+        confirm = "확인",
+        onDismiss = { vm.clearRetryReport() },
+        onConfirm = { vm.clearRetryReport() },
+        danger = false,
+        dismissLabel = null,
     )
 }
 
@@ -125,12 +165,7 @@ fun SyncStatusLine(vm: AppViewModel, data: AppData, modifier: Modifier = Modifie
                 line.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.ink3) }
             }
         }
-        if (line.action == SyncView.Action.RETRY) {
-            Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                SmallButton("다시 보내기", { vm.retryFailed() }, a11y = "보내지 못한 변경 다시 보내기")
-                TextAction("닫기", { vm.dismissFailed() }, color = p.ink2)
-            }
-        }
+        SyncActionButtons(vm, line.action, Modifier.padding(top = Space.s))
     }
 }
 
@@ -141,29 +176,39 @@ private fun SpinnerDot(color: Color) {
     Box(Modifier.size(8.dp).graphicsLayer { alpha = 0.35f + 0.65f * a }.clip(CircleShape).background(color))
 }
 
-/** (round2) 가족 공유에 참여한 뒤 서버에서 가족 기록을 처음 받기 전: 빈 상태 대신 이것 */
+/**
+ * (round2→round3) 가족 공유에 참여한 뒤 서버에서 가족 기록을 처음 받기 전: 빈 상태 대신 이것.
+ * 오늘·기록·가족 탭이 함께 쓴다. 기다리는 중 / 연결 필요 / 연결 오류(다시 연결) / 권한 없음(새 초대 코드로 참여).
+ */
 @Composable
 fun FamilyLoading(vm: AppViewModel, data: AppData) {
     val p = pal()
     val facts = rememberSyncFacts(vm, data)
-    val offline = facts.status == Cloud.Status.OFFLINE || facts.status == Cloud.Status.ERROR
+    val w = SyncView.waitOf(facts)
+    val t = SyncView.waitText(w)
     Column(
         Modifier.fillMaxWidth().padding(horizontal = ScreenPad, vertical = Space.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (offline) IconBadge(AppIcons.Wifi, 56.dp)
-        else Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { SpinnerDot(p.accent) }
+        when (w) {
+            SyncView.Wait.LOADING -> Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { SpinnerDot(p.accent) }
+            SyncView.Wait.OFFLINE -> IconBadge(AppIcons.Wifi, 56.dp)
+            SyncView.Wait.ERROR -> IconBadge(AppIcons.Wifi, 56.dp, tint = p.danger)
+            SyncView.Wait.DENIED -> IconBadge(AppIcons.Key, 56.dp, tint = p.danger)
+        }
         Spacer(Modifier.height(Space.m))
         Text(
-            if (offline) "인터넷에 연결되면 가족 기록을 불러와요" else "가족 기록을 불러오는 중이에요",
+            t.title,
             style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            color = if (t.action == SyncView.Action.NONE) p.ink else p.danger,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Spacer(Modifier.height(Space.xs))
-        Text(
-            "불러오기 전에는 가족의 약과 기록이 비어 보일 수 있어요.",
-            style = MaterialTheme.typography.bodyMedium, color = p.ink3, textAlign = TextAlign.Center,
-        )
+        Text(t.body, style = MaterialTheme.typography.bodyMedium, color = p.ink3, textAlign = TextAlign.Center)
+        if (t.action != SyncView.Action.NONE) {
+            Spacer(Modifier.height(Space.l))
+            SyncActionButtons(vm, t.action)
+        }
     }
 }
 
@@ -222,10 +267,8 @@ fun FamilyShareCard(
             Column(Modifier.padding(horizontal = pad).padding(top = Space.l)) {
                 Text(fam.name.ifBlank { "우리 가족" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(Space.xs))
-                SyncStatusLine(vm, data)
-                if (err != null) {
-                    Text(err!!, style = MaterialTheme.typography.bodySmall, color = p.danger, modifier = Modifier.padding(top = Space.xs))
-                }
+                // 처음 받기 전에는 아래 불러오기 화면이 같은 내용을 크게 보인다
+                if (fam.loaded) SyncStatusLine(vm, data)
             }
             val me = data.me
             ListRow(
@@ -325,7 +368,7 @@ fun StartFamilyScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit, onDon
                 Text("가족 휴대폰과\n함께 챙겨요", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(Space.l))
                 // (round2) 저장 위치·열람 범위·코드 전달 범위를 실제 동작대로 (StorageNotice와 같은 내용)
-                Point(AppIcons.Cloud, "기록이 가족 공유 서버로 올라가요", "가족·약·지난 복약 기록 모두 Google Firebase에 저장되고, 참여한 휴대폰은 모두 보고 고칠 수 있어요.")
+                Point(AppIcons.Cloud, "기록이 가족 공유 서버로 올라가요", "Google Firebase에 저장돼요. 참여한 가족은 올린 기록을 함께 보고 고칠 수 있어요.")
                 Point(AppIcons.Key, "코드를 가진 사람은 누구나 들어올 수 있어요", "시작하면 초대 코드가 나와요. 한 시간 동안 쓸 수 있으니 가족에게만 보내 주세요.")
                 Point(AppIcons.Lock, "공유를 꺼도 서버 기록은 가족에게 남아요", "공유 끄기는 이 휴대폰의 연결만 끊어요. 로그인 정보는 받지 않아요.")
                 Spacer(Modifier.height(Space.xl))
@@ -516,7 +559,9 @@ fun WhoAmIDialog(data: AppData, onDismiss: () -> Unit, onPick: (String?) -> Unit
     ) { sheet ->
         if (data.members.isEmpty()) {
             Text(
-                "가족 목록을 받는 중이에요. 잠시 뒤 다시 골라 주세요.",
+                // (round3) 받는 중인지, 받았는데 비어 있는지 나눠서 다음 할 일을 말한다
+                if (data.family?.loaded == false) "가족 목록을 받는 중이에요. 다 받으면 여기서 고를 수 있어요."
+                else "아직 가족 목록에 아무도 없어요. 가족 화면에서 나를 추가한 뒤 골라 주세요.",
                 style = MaterialTheme.typography.bodyLarge, color = pal().ink3,
                 modifier = Modifier.padding(horizontal = Space.xxl, vertical = Space.l),
             )

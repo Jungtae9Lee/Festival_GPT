@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -82,10 +84,16 @@ fun TodayScreen(
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val pageInfo = remember { TabPageInfo() }
+    val margin = with(androidx.compose.ui.platform.LocalDensity.current) { Space.s.roundToPx() }
+    // (round3 P2-3) 얼굴을 눌러 이동하면 TalkBack에도 어디로 갔는지 읽어 준다
+    var jumpNote by remember { mutableStateOf("") }
+    Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = jumpNote })
     TabPage(
         title = "오늘 챙길 것",
         sub = dateTitle(today),
         state = listState,
+        info = pageInfo,
         // (round2) 보낼 약이 없으면 보내기 버튼을 두지 않는다
         actions = { if (hasMeds) IconAction(AppIcons.Share, "오늘 현황 보내기", { sharing = true }) },
     ) {
@@ -96,7 +104,18 @@ fun TodayScreen(
                 return@TabPage
             }
             item(key = "sync") { SyncStatusLine(vm, data, Modifier.padding(horizontal = ScreenPad).padding(bottom = Space.m)) }
-            if (data.me == null) item(key = "who") { WhoAmIBanner(onPickWho) }
+            if (data.me == null && data.members.isNotEmpty()) item(key = "who") { WhoAmIBanner(onPickWho) }
+            if (data.members.isEmpty()) {
+                // (round3 P2-1) 받은 가족이 비어 있을 때 다음 할 일
+                item(key = "emptyfam") {
+                    EmptyState(
+                        AppIcons.People, "가족에 아직 아무도 없어요",
+                        "가족 화면에서 나와 가족을 추가하면, 함께 보는 다른 휴대폰에도 똑같이 보여요.",
+                        action = "가족 추가하기", onAction = onAddFamily,
+                    )
+                }
+                return@TabPage
+            }
         }
         if (!hasMeds) {
             item(key = "empty") {
@@ -120,11 +139,21 @@ fun TodayScreen(
             return@TabPage
         }
         // 얼굴을 누르면 그 사람 카드로 내려간다(round2: 숫자를 되풀이하지 않고 이동 역할)
-        val headCount = 1 + (if (data.family != null) 1 + (if (data.me == null) 1 else 0) else 0) + 1 +
+        val headCount = 1 + (if (data.family != null) 1 + (if (data.me == null && data.members.isNotEmpty()) 1 else 0) else 0) + 1 +
             (if (data.settings.reminders) 1 else 0)
         val memberIndex = withDoses.keys.withIndex().associate { (i, m) -> m.id to headCount + i }
         item(key = "summary") {
-            SummaryStrip(byMember) { id -> memberIndex[id]?.let { i -> scope.launch { listState.animateScrollToItem(i) } } }
+            SummaryStrip(byMember) { id ->
+                memberIndex[id]?.let { i ->
+                    scope.launch {
+                        // 헤더가 덮는 만큼 더 내려 카드 이름과 첫 약이 헤더 아래에 보이게
+                        listState.animateScrollToItem(i, -(pageInfo.overlapPx + margin))
+                        val m = data.members.firstOrNull { it.id == id } ?: return@launch
+                        val left = byMember[m].orEmpty().count { it.takenAt == null }
+                        jumpNote = "${m.name} 카드로 이동했어요. " + if (left == 0) "다 챙겼어요" else "남은 약 ${left}개"
+                    }
+                }
+            }
         }
         if (data.settings.reminders) item(key = "perm") { PermissionNotice() }
         withDoses.entries.forEachIndexed { gi, (member, list) ->

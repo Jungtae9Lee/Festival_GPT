@@ -47,7 +47,7 @@ object StorageNotice {
     /** 공유 시작 버튼 바로 위: 무엇이 올라가고 누가 보는지 */
     fun startDisclosure(d: AppData): String {
         val c = DataCounts.of(d)
-        return "시작하면 ${c.label()}이 가족 공유 서버로 올라가요. 초대 코드로 들어온 휴대폰은 모두 이 기록을 보고 고칠 수 있어요."
+        return "시작하면 가족 공유 서버로 올라가는 기록: ${c.label()}"
     }
 }
 
@@ -129,7 +129,9 @@ object LocalBackups {
  */
 object SyncView {
     enum class Tone { OK, QUIET, WARN, DANGER }
-    enum class Action { NONE, RETRY }
+
+    /** 상태 줄 아래 버튼: 비교하고 다시 보내기 / 다시 연결 / 새 초대 코드로 참여 */
+    enum class Action { NONE, RETRY, RECONNECT, REJOIN }
 
     data class Facts(
         val status: Cloud.Status,
@@ -137,14 +139,35 @@ object SyncView {
         val loaded: Boolean,
         /** 이 휴대폰에서 바꾼 것 중 아직 서버가 확인하지 않은 것이 있는지 */
         val pending: Boolean = false,
-        /** 서버가 거절해 가족에게 반영되지 않은 변경(무엇인지 짧은 이름) */
-        val failed: List<String> = emptyList(),
+        /** (round3) 서버가 거절한 변경(이 가족 것만) */
+        val failed: List<SyncRepair.Failure> = emptyList(),
         /** 마지막으로 서버와 맞춘 시각(ms). 0이면 모름 */
         val lastServerAt: Long = 0L,
         val error: String? = null,
+        /** (round3) 받기 실패 종류: 권한 없음 / 그 밖 */
+        val problem: Cloud.Problem? = null,
     )
 
     data class Line(val text: String, val detail: String?, val tone: Tone, val action: Action = Action.NONE)
+
+    /** (round3) 처음 받기 전 화면(오늘·기록·가족 탭 공통): 기다리는 중 / 연결 필요 / 권한 거절 / 연결 오류 */
+    enum class Wait { LOADING, OFFLINE, DENIED, ERROR }
+
+    fun waitOf(f: Facts): Wait = when {
+        f.problem == Cloud.Problem.DENIED || f.failed.any { it.reason == SyncRepair.Reason.ACCESS_LOST } -> Wait.DENIED
+        f.status == Cloud.Status.ERROR -> Wait.ERROR
+        f.status == Cloud.Status.OFFLINE -> Wait.OFFLINE
+        else -> Wait.LOADING
+    }
+
+    data class WaitText(val title: String, val body: String, val action: Action)
+
+    fun waitText(w: Wait): WaitText = when (w) {
+        Wait.LOADING -> WaitText("가족 기록을 불러오는 중이에요", "불러오기 전에는 가족의 약과 기록이 비어 보일 수 있어요.", Action.NONE)
+        Wait.OFFLINE -> WaitText("인터넷에 연결되면 가족 기록을 불러와요", "연결되면 저절로 불러와요. 그 전에는 가족의 약과 기록이 비어 보여요.", Action.NONE)
+        Wait.ERROR -> WaitText("가족 기록을 불러오지 못했어요", "가족 서버와의 연결이 끊겼어요. 다시 연결해 볼 수 있어요.", Action.RECONNECT)
+        Wait.DENIED -> WaitText("가족 기록을 볼 수 없어요", "이 휴대폰이 가족에서 빠졌거나 초대가 끝났을 수 있어요. 가족에게 새 초대 코드를 받아 다시 참여해 주세요.", Action.REJOIN)
+    }
 
     fun lastSeen(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String? {
         if (at <= 0L) return null
@@ -156,26 +179,43 @@ object SyncView {
         }
     }
 
+    private fun what(list: List<SyncRepair.Failure>): String {
+        val names = list.map { it.title }.distinct()
+        return names.take(2).joinToString(", ") + if (names.size > 2) " 외 ${names.size - 2}건" else ""
+    }
+
     fun describe(f: Facts, now: Long, zone: ZoneId = ZoneId.systemDefault()): Line? {
         if (f.status == Cloud.Status.LOCAL) return null
         val seen = lastSeen(f.lastServerAt, now, zone)
-        if (f.failed.isNotEmpty()) {
-            val what = f.failed.distinct().take(3).joinToString(", ")
+        // 권한을 잃음: 받기도 보내기도 안 된다. 이 휴대폰의 변경은 여기에만 남아 있다.
+        if (waitOf(f) == Wait.DENIED) {
+            val lost = f.failed
             return Line(
-                "가족에게 보내지 못한 변경이 ${f.failed.size}건 있어요",
-                "$what — 이 휴대폰에만 있고 가족 휴대폰에는 보이지 않아요.",
+                "이 휴대폰이 가족 기록에 들어갈 수 없어요",
+                if (lost.isEmpty()) "가족에서 빠졌거나 초대가 끝났을 수 있어요. 가족에게 새 초대 코드를 받아 다시 참여해 주세요."
+                else "변경 ${lost.size}건(${what(lost)})이 가족 기록에 들어가지 않았어요. 이 휴대폰이 따로 기억해 두었다가, 새 초대 코드로 다시 참여하면 가족 기록과 비교해 보낼 수 있어요.",
+                Tone.DANGER, Action.REJOIN,
+            )
+        }
+        // 서버가 이 변경만 받지 않음: 화면은 리스너가 가족 기록(서버 값)으로 이미 되돌렸다
+        if (f.failed.isNotEmpty()) {
+            return Line(
+                "가족 서버가 변경 ${f.failed.size}건을 받지 않았어요",
+                "${what(f.failed)} — 화면은 가족 기록으로 돌아갔어요. 다시 보내면 먼저 지금 가족 기록과 비교해요.",
                 Tone.DANGER, Action.RETRY,
             )
         }
         if (!f.loaded) {
-            return when (f.status) {
-                Cloud.Status.ERROR -> Line("가족 기록을 불러오지 못했어요", f.error ?: "잠시 뒤 다시 열어 주세요.", Tone.DANGER)
-                Cloud.Status.OFFLINE -> Line("인터넷에 연결되면 가족 기록을 불러와요", "아직 받은 가족 기록이 없어요.", Tone.WARN)
-                else -> Line("가족 기록을 불러오는 중이에요", null, Tone.QUIET)
+            val w = waitOf(f)
+            val t = waitText(w)
+            return when (w) {
+                Wait.ERROR, Wait.DENIED -> Line(t.title, t.body, Tone.DANGER, t.action)
+                Wait.OFFLINE -> Line(t.title, "아직 받은 가족 기록이 없어요.", Tone.WARN)
+                Wait.LOADING -> Line(t.title, null, Tone.QUIET)
             }
         }
         return when (f.status) {
-            Cloud.Status.ERROR -> Line("가족 기록을 받지 못하고 있어요", listOfNotNull(f.error, seen).joinToString(" · "), Tone.DANGER)
+            Cloud.Status.ERROR -> Line("가족 기록을 받지 못하고 있어요", listOfNotNull(f.error, seen).joinToString(" · "), Tone.DANGER, Action.RECONNECT)
             Cloud.Status.OFFLINE ->
                 if (f.pending) Line("이 휴대폰에 저장했어요 · 아직 가족에게 보내지 못했어요", listOfNotNull("연결되면 자동으로 보내요", seen).joinToString(" · "), Tone.WARN)
                 else Line("인터넷이 끊겼어요 · 연결되면 맞춰요", seen, Tone.WARN)
@@ -185,6 +225,13 @@ object SyncView {
                 else Line("가족과 실시간으로 함께 보고 있어요", null, Tone.OK)
             Cloud.Status.LOCAL -> null
         }
+    }
+
+    /** (round3 P3-1) 가족 탭 아래 한 줄: 연결 상태와 맞게 */
+    fun familyFooter(status: Cloud.Status): String = when (status) {
+        Cloud.Status.LIVE -> "여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요."
+        Cloud.Status.LOCAL -> ""
+        else -> "여기서 고친 내용은 이 휴대폰에 저장되고, 인터넷에 연결되면 다른 가족 휴대폰에도 보여요."
     }
 
     /** 받은 스냅샷을 기기 데이터에 합쳐도 되는지: 서버에서 한 번도 못 받았는데 캐시(비어 있을 수 있음)뿐이면 합치지 않는다. */

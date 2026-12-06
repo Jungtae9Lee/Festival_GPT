@@ -42,7 +42,7 @@ class DataSafetyTest {
     fun startDisclosureCountsWhatGoesUp() {
         val t = StorageNotice.startDisclosure(local)
         assertTrue(t, "가족 2명 · 약 1개 · 복약 기록 1건" in t)
-        assertTrue("서버" in t && "보고 고칠 수" in t)
+        assertTrue("서버" in t)  // (round3) 누가 보고 고치는지는 첫 문단에서 한 번만
         // 실제로 올라가는 것(FamilySchema.migration)과 같은 수
         val ops = FamilySchema.migration(local, "u")
         assertEquals(2, ops.count { it.collection == FamilySchema.PEOPLE })
@@ -158,13 +158,52 @@ class DataSafetyTest {
         assertNull(line(SyncView.Facts(Cloud.Status.OFFLINE, loaded = true, lastServerAt = 0L))!!.detail)
     }
 
+    private fun fail(reason: SyncRepair.Reason, target: String = "엄마 · 비타민 B · 오늘 아침 오전 7:00") = SyncRepair.Failure(
+        "f", FamilySchema.Op.Update(FamilySchema.LOGS, "x", mapOf("at" to 2L)), "복약 시간 수정", target, mapOf("at" to 1L), reason, 0L,
+    )
+
     @Test
-    fun rejectedWritesComeFirstWithRetry() {
-        val l = line(SyncView.Facts(Cloud.Status.LIVE, loaded = true, failed = listOf("복약 기록", "복약 기록", "약 정보")))!!
-        assertEquals("가족에게 보내지 못한 변경이 3건 있어요", l.text)
-        assertTrue(l.detail!!.startsWith("복약 기록, 약 정보"))
+    fun rejectedWritesSayServerValuesAndOfferCompareRetry() {
+        val l = line(SyncView.Facts(Cloud.Status.LIVE, loaded = true, failed = listOf(fail(SyncRepair.Reason.REJECTED))))!!
+        assertEquals("가족 서버가 변경 1건을 받지 않았어요", l.text)
+        // (round3) '이 휴대폰에만 있어요'가 아니라 화면이 가족 기록으로 돌아갔다고, 다시 보내기 전 비교한다고
+        assertTrue(l.detail!!, "엄마 · 비타민 B" in l.detail!! && "가족 기록으로 돌아갔어요" in l.detail!! && "비교" in l.detail!!)
+        assertFalse("이 휴대폰에만" in l.detail!!)
         assertEquals(SyncView.Action.RETRY, l.action)
         assertEquals(SyncView.Tone.DANGER, l.tone)
+        // 여러 건이면 두 개 이름 + 외 N건
+        val many = (1..4).map { fail(SyncRepair.Reason.REJECTED, "대상$it") }
+        assertTrue(line(SyncView.Facts(Cloud.Status.LIVE, loaded = true, failed = many))!!.detail!!.contains("외 2건"))
+    }
+
+    @Test
+    fun accessLostOffersRejoinAndKeepsChangeForLater() {
+        val l = line(SyncView.Facts(Cloud.Status.ERROR, loaded = true, failed = listOf(fail(SyncRepair.Reason.ACCESS_LOST)), problem = Cloud.Problem.DENIED))!!
+        assertEquals("이 휴대폰이 가족 기록에 들어갈 수 없어요", l.text)
+        assertTrue("가족 기록에 들어가지 않았어요" in l.detail!! && "기억해" in l.detail!!)
+        assertEquals(SyncView.Action.REJOIN, l.action)
+    }
+
+    @Test
+    fun threeWaitingStatesBeforeFirstLoad() {
+        fun w(s: Cloud.Status, p: Cloud.Problem? = null) = SyncView.waitOf(SyncView.Facts(s, loaded = false, problem = p))
+        assertEquals(SyncView.Wait.LOADING, w(Cloud.Status.CONNECTING))
+        assertEquals(SyncView.Wait.OFFLINE, w(Cloud.Status.OFFLINE))
+        assertEquals(SyncView.Wait.ERROR, w(Cloud.Status.ERROR, Cloud.Problem.OTHER))
+        assertEquals(SyncView.Wait.DENIED, w(Cloud.Status.ERROR, Cloud.Problem.DENIED))
+        assertEquals(SyncView.Action.RECONNECT, SyncView.waitText(SyncView.Wait.ERROR).action)
+        assertEquals(SyncView.Action.REJOIN, SyncView.waitText(SyncView.Wait.DENIED).action)
+        assertEquals(SyncView.Action.NONE, SyncView.waitText(SyncView.Wait.OFFLINE).action)
+        // 상태 줄도 같은 구분
+        assertEquals(SyncView.Action.REJOIN, line(SyncView.Facts(Cloud.Status.ERROR, loaded = false, problem = Cloud.Problem.DENIED))!!.action)
+        assertEquals(SyncView.Action.RECONNECT, line(SyncView.Facts(Cloud.Status.ERROR, loaded = true, problem = Cloud.Problem.OTHER))!!.action)
+    }
+
+    @Test
+    fun familyFooterFollowsConnection() {
+        assertTrue("바로 반영" in SyncView.familyFooter(Cloud.Status.LIVE))
+        assertTrue("인터넷에 연결되면 다른 가족 휴대폰에도 보여요" in SyncView.familyFooter(Cloud.Status.OFFLINE))
+        assertFalse("바로" in SyncView.familyFooter(Cloud.Status.ERROR))
     }
 
     @Test

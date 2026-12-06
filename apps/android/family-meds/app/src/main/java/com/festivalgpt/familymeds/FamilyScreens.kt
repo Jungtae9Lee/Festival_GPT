@@ -46,6 +46,7 @@ fun FamilyScreen(
     onStartShare: () -> Unit, onJoin: () -> Unit, onPickWho: () -> Unit, onInvite: (Cloud.Invite) -> Unit,
 ) {
     val p = pal()
+    val cloudStatus by vm.cloudStatus.collectAsStateWithLifecycle()
     var leaving by rememberSaveable { mutableStateOf(false) }
     val shareCard: @Composable () -> Unit = {
         FamilyShareCard(vm, data, onStart = onStartShare, onJoin = onJoin, onPickWho = onPickWho, onInvite = onInvite)
@@ -97,7 +98,7 @@ fun FamilyScreen(
             Column(Modifier.padding(horizontal = ScreenPad, vertical = Space.xl)) {
                 Text(
                     when {
-                        data.family != null -> "여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요."
+                        data.family != null -> SyncView.familyFooter(cloudStatus)
                         vm.cloudAvailable -> "부모님이 직접 쓰신다면 설정에서 글자 크기를 키워 보세요."
                         else -> "이 휴대폰 안에서만 써요. 오늘 화면의 보내기 버튼으로 가족 단톡방에 현황을 보낼 수 있어요."
                     },

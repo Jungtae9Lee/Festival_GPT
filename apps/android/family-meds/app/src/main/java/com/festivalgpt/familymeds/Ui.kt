@@ -334,7 +334,9 @@ fun AppTextField(
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 2.dp, end = 2.dp)) {
                 Text(
                     bottomText ?: "", style = MaterialTheme.typography.bodySmall,
-                    color = if (error != null) p.danger else p.ink3, modifier = Modifier.weight(1f),
+                    color = if (error != null) p.danger else p.ink3,
+                    // (round3) 오류 문구는 바뀔 때 읽어 준다(칸 자체에도 error 의미)
+                    modifier = Modifier.weight(1f).then(if (error != null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
                 )
                 if (maxLength != null && focused) {
                     Text(
@@ -583,40 +585,23 @@ fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean
     }
 }
 
-/** 시각 고르기 (v0.9: 가운데 대화상자 → 바텀시트, 아래 '닫기 / 저장' 버튼) */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 시각 고르기 (v0.9: 가운데 대화상자 → 바텀시트, 아래 '닫기 / 저장' 버튼). (round3) 숫자 입력은 적은 그대로 검사해 틀리면 저장하지 않는다. */
 @Composable
 fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, sub: String? = null, confirm: String = "저장", onPick: (Int) -> Unit) {
-    val state = rememberTimePickerState(initialMinute / 60, initialMinute % 60, is24Hour = is24h())
+    val entry = rememberTimeEntry(initialMinute)
+    // 저장 버튼과 키보드 '완료'는 같은 검사: 지금 화면에 보이는 값이 올바를 때만 저장
+    fun submit(sheet: SheetScope) { entry.result.minuteOfDay?.let { m -> sheet.close { onPick(m) } } }
     AppBottomSheet(
         onDismiss = onDismiss, title = title, sub = sub,
         actions = { sheet ->
             SheetActions {
                 AppButton("닫기", { sheet.close() }, Modifier.weight(1f), kind = BtnKind.SECONDARY)
-                AppButton(confirm, { sheet.close { onPick(state.hour * 60 + state.minute) } }, Modifier.weight(2f))
+                AppButton(confirm, { submit(sheet) }, Modifier.weight(2f), enabled = entry.result.valid)
             }
         },
-    ) {
+    ) { sheet ->
         Box(Modifier.fillMaxWidth().padding(horizontal = Space.xxl), contentAlignment = Alignment.Center) {
-            AppTimePicker(state)
-        }
-    }
-}
-
-/** 앱 색으로 칠한 M3 시계 고르기 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AppTimePicker(state: androidx.compose.material3.TimePickerState) {
-    val p = pal()
-    // (round2) 다이얼이 어려우면 숫자로 바로 입력. 기기가 24시간제면 24시간, 아니면 오전/오후.
-    var typing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Segmented(listOf("시계로 고르기", "숫자로 입력"), if (typing) 1 else 0, { typing = it == 1 })
-        Spacer(Modifier.height(Space.l))
-        if (typing) {
-            androidx.compose.material3.TimeInput(state = state)
-        } else {
-            TimePicker(state = state, colors = appTimeColors())
+            TimeEntryField(entry, onDone = { submit(sheet) })
         }
     }
 }
@@ -627,7 +612,7 @@ fun is24h(): Boolean = android.text.format.DateFormat.is24HourFormat(androidx.co
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun appTimeColors(): androidx.compose.material3.TimePickerColors {
+internal fun appTimeColors(): androidx.compose.material3.TimePickerColors {
     val p = pal()
     return TimePickerDefaults.colors(
             clockDialColor = p.paper2,

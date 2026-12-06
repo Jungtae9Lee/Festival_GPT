@@ -71,7 +71,20 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
     val monthDays = progress.values.filter { it.total > 0 }
     val monthRate = if (monthDays.isEmpty()) null else monthDays.sumOf { it.taken }.toFloat() / monthDays.sumOf { it.total }
 
+    val firstDay = earliest.atDay(1)
+    // (round3 P3-2) 달을 바꾸면 그 달 안의 같은 날(없으면 말일, 오늘 뒤·첫날 앞이면 그 끝)을 함께 고른다
+    val goMonth = { delta: Int ->
+        monthIndex += delta
+        val m = YearMonth.of((monthIndex / 12).toInt(), (monthIndex % 12).toInt() + 1)
+        selected = dayInMonth(LocalDate.ofEpochDay(selected), m, today, firstDay).toEpochDay()
+    }
+
     TabPage(title = "기록", sub = "날마다 얼마나 챙겼는지 봐요") {
+        // (round3 P2-2) 가족 기록을 처음 받기 전에는 '기록 없음'·'약 등록' 대신 받는 상태를
+        if (data.family?.loaded == false) {
+            item(key = "loading") { FamilyLoading(vm, data) }
+            return@TabPage
+        }
         if (data.members.isEmpty() || data.meds.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
@@ -147,14 +160,14 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
                 ) {
                     val canPrev = month > earliest
                     val canNext = month < thisMonth
-                    IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, enabled = canPrev)
+                    IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) goMonth(-1) }, enabled = canPrev)
                     Text(
                         "${month.year}년 ${month.monthValue}월",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, enabled = canNext)
+                    IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) goMonth(1) }, enabled = canNext)
                 }
                 MonthGrid(month, today, progress, LocalDate.ofEpochDay(selected)) { selected = it.toEpochDay() }
                 Row(
@@ -167,7 +180,6 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
             }
         }
         item(key = "day") {
-            val firstDay = earliest.atDay(1)
             DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter, today, firstDay) { d ->
                 selected = d.toEpochDay()
                 monthIndex = d.year * 12L + d.monthValue - 1
@@ -359,5 +371,15 @@ private fun DayDetail(
                 )
             }
         }
+    }
+}
+
+/** (round3 P3-2) 달을 바꿀 때 고를 날: 같은 날짜(그 달에 없으면 말일)를 [firstDay]~[today] 안으로 */
+fun dayInMonth(selected: LocalDate, month: YearMonth, today: LocalDate, firstDay: LocalDate): LocalDate {
+    val d = month.atDay(minOf(selected.dayOfMonth, month.lengthOfMonth()))
+    return when {
+        d.isAfter(today) -> today
+        d.isBefore(firstDay) -> firstDay
+        else -> d
     }
 }

@@ -44,6 +44,12 @@ object Cloud {
 
     enum class Status { LOCAL, CONNECTING, LIVE, OFFLINE, ERROR }
 
+    /** (round3) 받기 실패의 종류: 권한 없음(가족에서 빠짐)과 다시 연결하면 될 문제를 나눠 보인다 */
+    enum class Problem { DENIED, OTHER }
+
+    private val _problem = MutableStateFlow<Problem?>(null)
+    val problem: StateFlow<Problem?> = _problem.asStateFlow()
+
     @Volatile
     var available: Boolean = false
         private set
@@ -65,8 +71,15 @@ object Cloud {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    @Volatile
+    private var appCtx: Context? = null
+
     /** Application.onCreate에서 한 번. */
     fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
+        // (round3) 지난번에 서버가 거절한 변경을 다시 불러온다(앱을 다시 켜도 다시 보내기·비교 근거가 남게)
+        runCatching { File(ctx.filesDir, SyncRepair.FILE).takeIf { it.exists() }?.readText() }.getOrNull()
+            ?.let { _failed.value = SyncRepair.decode(it) }
         try {
             val host = BuildConfig.FIREBASE_EMULATOR_HOST
             val existing = FirebaseApp.getApps(ctx)
@@ -227,6 +240,7 @@ object Cloud {
             AppData(settings = it.settings.copy(slotMinutes = emptyMap(), remindMineOnly = true), family = FamilyLink(fid, null, name, syncedAt = null))
         }
         loadOlderHistory(ctx, fid)
+        stopListening() // 같은 가족에 다시 참여한 경우에도 권한을 다시 확인하며 새로 듣는다
         startListening(ctx, fid)
         return JoinResult.JOINED
     }
@@ -265,7 +279,8 @@ object Cloud {
         Repo.store(ctx).updateData { it.copy(family = null) }
         _status.value = Status.LOCAL
         _error.value = null
-        _failed.value = emptyList()
+        _problem.value = null
+        // 거절된 변경 기록은 지우지 않는다(다시 참여하면 비교해 보낼 수 있게). 다른 가족 것은 화면에 보이지 않는다.
         _pending.value = false
     }
 
@@ -279,27 +294,87 @@ object Cloud {
         val got = BooleanArray(4)
         val cached = BooleanArray(4) { true }
         val pending = BooleanArray(4)
+        val err = arrayOfNulls<Problem>(4)
     }
 
     /** (round2) 이 휴대폰에서 바꾼 것 중 아직 서버가 확인하지 않은 것이 있는지(스냅샷 hasPendingWrites) */
     private val _pending = MutableStateFlow(false)
     val pending: StateFlow<Boolean> = _pending.asStateFlow()
 
-    /** (round2) 서버가 거절한 쓰기. 화면에 '보내지 못한 변경 N건 · 다시 보내기'로 보인다. */
-    data class Failed(val fid: String, val op: FamilySchema.Op, val label: String)
+    /** (round2→round3) 서버가 거절한 쓰기. 기준 값과 함께 파일([SyncRepair.FILE])에 남는다. */
+    private val _failed = MutableStateFlow<List<SyncRepair.Failure>>(emptyList())
+    val failed: StateFlow<List<SyncRepair.Failure>> = _failed.asStateFlow()
 
-    private val _failed = MutableStateFlow<List<Failed>>(emptyList())
-    val failed: StateFlow<List<Failed>> = _failed.asStateFlow()
-
-    /** 거절된 쓰기를 다시 보낸다(그사이 가족이 같은 기록을 먼저 만들었으면 그쪽이 남는다). */
-    fun retryFailed() {
-        val list = _failed.value
-        _failed.value = emptyList()
-        list.groupBy { it.fid }.forEach { (fid, l) -> push(fid, l.map { it.op }) }
+    @Synchronized
+    private fun setFailed(list: List<SyncRepair.Failure>) {
+        _failed.value = list
+        val ctx = appCtx ?: return
+        runCatching {
+            val f = File(ctx.filesDir, SyncRepair.FILE)
+            if (list.isEmpty()) f.delete()
+            else File(ctx.filesDir, SyncRepair.FILE + ".tmp").apply { writeText(SyncRepair.encode(list)) }.renameTo(f)
+        }.onFailure { Log.w(TAG, "거절 목록 저장 실패", it) }
     }
 
-    fun dismissFailed() {
-        _failed.value = emptyList()
+    /** 다시 보내기 결과(화면에 대화상자로). null이면 보일 것 없음 */
+    private val _retryReport = MutableStateFlow<List<String>?>(null)
+    val retryReport: StateFlow<List<String>?> = _retryReport.asStateFlow()
+    fun clearRetryReport() { _retryReport.value = null }
+
+    private val _retrying = MutableStateFlow(false)
+    val retrying: StateFlow<Boolean> = _retrying.asStateFlow()
+
+    private fun docRef(fid: String, op: FamilySchema.Op): DocumentReference =
+        if (op.collection.isEmpty()) fam(fid) else fam(fid).collection(op.collection).document(op.id)
+
+    private fun isDenied(e: Throwable?) =
+        (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+
+    /**
+     * (round3) 거절된 쓰기를 그대로 다시 보내지 않는다. 지금 서버 값을 읽어 [SyncRepair.plan]으로 비교하고
+     * 바꾸기 전 값 그대로일 때만 다시 보낸다. 가족이 그사이 바꿨으면 가족 기록을 두고 결과를 알려 준다.
+     */
+    fun retryFailed(fid: String) {
+        if (_retrying.value) return
+        _retrying.value = true
+        scope.launch {
+            val lines = ArrayList<String>()
+            try {
+                for (f in _failed.value.filter { it.fid == fid }) {
+                    val snap = try {
+                        withTimeout(10_000) { docRef(fid, f.op).get(Source.SERVER).await() }
+                    } catch (e: Exception) {
+                        if (isDenied(e)) {
+                            setFailed(_failed.value.map { if (it === f) it.copy(reason = SyncRepair.Reason.ACCESS_LOST) else it })
+                            lines += "${f.title} — 이 휴대폰이 가족 기록을 읽을 수 없어 보내지 못했어요. 새 초대 코드로 다시 참여해 주세요."
+                        } else {
+                            lines += "${f.title} — 가족 서버에 닿지 않아 비교하지 못했어요. 인터넷에 연결된 뒤 다시 눌러 주세요."
+                        }
+                        continue
+                    }
+                    val server = if (snap.exists()) snap.data.orEmpty() else null
+                    val plan = SyncRepair.plan(f, server)
+                    setFailed(_failed.value.filterNot { it === f })
+                    if (plan == SyncRepair.Plan.RETRY) send(fid, f.op, f.base, f.target)
+                    lines += SyncRepair.resultLine(f, plan)
+                }
+            } finally {
+                _retrying.value = false
+                if (lines.isNotEmpty()) _retryReport.value = lines
+            }
+        }
+    }
+
+    /** 이 휴대폰의 변경을 버리고 가족 기록(서버 값)대로 둔다. 화면은 이미 서버 값이다. */
+    fun dismissFailed(fid: String) {
+        setFailed(_failed.value.filterNot { it.fid == fid && it.reason == SyncRepair.Reason.REJECTED })
+    }
+
+    /** (round3) 받기가 끊긴 뒤 '다시 연결': 리스너를 새로 만든다 */
+    suspend fun reconnect(ctx: Context) {
+        val fid = Repo.current(ctx).family?.familyId ?: return
+        synchronized(this) { stopListening() }
+        startListening(ctx, fid)
     }
 
     /** 가족 데이터 듣기 시작(이미 같은 가족·같은 날 범위로 듣고 있으면 그대로). */
@@ -307,32 +382,46 @@ object Cloud {
     fun startListening(ctx: Context, fid: String) {
         if (!available) return
         val start = FamilySchema.windowStart(LocalDate.now().toEpochDay())
-        if (listening == fid to start) return
+        // 오류로 끊긴 구독(Firestore는 오류 뒤 구독을 끝낸다)이면 같은 가족이라도 새로 듣는다 — 다시 참여한 뒤 등
+        if (listening == fid to start && _problem.value == null) return
         stopListening()
-        if (listening?.first != fid) _failed.value = _failed.value.filter { it.fid == fid }
         listening = fid to start
         _status.value = Status.CONNECTING
         val app = ctx.applicationContext
+        _problem.value = null
+        _error.value = null
         val acc = Acc().also { it.remote = it.remote.copy(windowStart = start) }
         val ref = fam(fid)
 
-        fun onError(e: FirebaseFirestoreException) {
-            Log.w(TAG, "listen error", e)
+        // (round3) 오류는 구독마다: 한 구독이 끊기면(Firestore는 오류 뒤 그 구독을 끝낸다) 다른 구독이 LIVE로 덮지 않는다
+        fun onError(i: Int, e: FirebaseFirestoreException) {
+            Log.w(TAG, "listen error #$i", e)
+            val denied = e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+            acc.err[i] = if (denied) Problem.DENIED else Problem.OTHER
             _status.value = Status.ERROR
-            _error.value = if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
-                "이 휴대폰이 가족에서 빠졌을 수 있어요. 가족에게 새 초대 코드를 받아 주세요."
-            else "잠시 뒤 다시 연결해 볼게요."
+            _problem.value = if (acc.err.any { it == Problem.DENIED }) Problem.DENIED else Problem.OTHER
+            _error.value = if (_problem.value == Problem.DENIED)
+                "이 휴대폰이 가족에서 빠졌거나 초대가 끝났을 수 있어요."
+            else "가족 서버와의 연결이 끊겼어요."
         }
 
         fun publish(i: Int, meta: com.google.firebase.firestore.SnapshotMetadata) {
             acc.got[i] = true
+            acc.err[i] = null
             acc.cached[i] = meta.isFromCache
             acc.pending[i] = meta.hasPendingWrites()
             _pending.value = acc.pending.any { it }
             if (!acc.got.all { it }) return
             val anyCached = acc.cached.any { it }
-            _status.value = if (anyCached) Status.OFFLINE else Status.LIVE
-            _error.value = null
+            if (acc.err.all { it == null }) {
+                _status.value = if (anyCached) Status.OFFLINE else Status.LIVE
+                _error.value = null
+                _problem.value = null
+                // 다시 참여해 서버를 읽을 수 있게 되면, 권한 때문에 못 보낸 변경은 '비교하고 다시 보내기' 대상으로
+                if (!anyCached && _failed.value.any { it.fid == fid && it.reason == SyncRepair.Reason.ACCESS_LOST }) {
+                    setFailed(_failed.value.map { if (it.fid == fid) it.copy(reason = SyncRepair.Reason.REJECTED) else it })
+                }
+            }
             val remote = acc.remote
             scope.launch {
                 val d = Repo.store(app).updateData { cur ->
@@ -348,26 +437,26 @@ object Cloud {
         }
 
         regs += ref.addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
-            if (e != null) return@addSnapshotListener onError(e)
+            if (e != null) return@addSnapshotListener onError(0, e)
             if (s == null) return@addSnapshotListener
             acc.remote = acc.remote.copy(name = s.getString("name") ?: "", slotMinutes = FamilySchema.slotsFrom(s.get("slotMinutes")))
             publish(0, s.metadata)
         }
         regs += ref.collection(FamilySchema.PEOPLE).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
-            if (e != null) return@addSnapshotListener onError(e)
+            if (e != null) return@addSnapshotListener onError(1, e)
             if (s == null) return@addSnapshotListener
             acc.remote = acc.remote.copy(people = s.documents.map { FamilySchema.personFrom(it.id, it.data.orEmpty()) })
             publish(1, s.metadata)
         }
         regs += ref.collection(FamilySchema.MEDS).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
-            if (e != null) return@addSnapshotListener onError(e)
+            if (e != null) return@addSnapshotListener onError(2, e)
             if (s == null) return@addSnapshotListener
             acc.remote = acc.remote.copy(meds = s.documents.mapNotNull { FamilySchema.medFrom(it.id, it.data.orEmpty()) })
             publish(2, s.metadata)
         }
         regs += ref.collection(FamilySchema.LOGS).whereGreaterThanOrEqualTo("day", start)
             .addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
-                if (e != null) return@addSnapshotListener onError(e)
+                if (e != null) return@addSnapshotListener onError(3, e)
                 if (s == null) return@addSnapshotListener
                 acc.remote = acc.remote.copy(
                     logs = s.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
@@ -400,32 +489,65 @@ object Cloud {
 
     // ---------- 쓰기 ----------
 
-    /** 바뀐 부분을 Firestore에 쓴다. 오프라인이면 Firestore가 보관했다가 연결되면 보낸다. */
-    fun push(fid: String, ops: List<FamilySchema.Op>) {
+    /**
+     * 바뀐 부분을 Firestore에 쓴다. 오프라인이면 Firestore가 보관했다가 연결되면 보낸다.
+     * [old]·[new]는 거절될 때 기준 값과 대상 이름을 남기려고 받는다.
+     */
+    fun push(fid: String, ops: List<FamilySchema.Op>, old: AppData? = null, new: AppData? = null) {
         if (!available || ops.isEmpty()) return
-        val ref = fam(fid)
         // 기록 만들기는 하나씩: 다른 가족이 먼저 체크해 거절돼도 다른 쓰기에 영향이 없게
         ops.forEach { op ->
-            val task = when (op) {
-                is FamilySchema.Op.Put -> ref.collection(op.collection).document(op.id).set(op.data)
-                is FamilySchema.Op.Create -> ref.collection(op.collection).document(op.id).set(op.data)
-                is FamilySchema.Op.Delete -> ref.collection(op.collection).document(op.id).delete()
-                is FamilySchema.Op.Update -> ref.collection(op.collection).document(op.id).update(op.fields)
-                is FamilySchema.Op.UpdateFamily -> ref.update(op.fields)
-            }
-            task.addOnFailureListener { e ->
-                val denied = (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
-                if (op is FamilySchema.Op.Create && denied) {
-                    // 같은 복용을 다른 가족이 먼저 기록 → 그쪽이 남고 화면은 리스너가 맞춘다. 실패가 아니라 안내만.
+            val base = old?.let { SyncRepair.baseFor(op, it) }
+            val target = if (old != null && new != null) SyncRepair.target(op, old, new) else SyncView.opLabel(op)
+            send(fid, op, base, target)
+        }
+    }
+
+    private fun send(fid: String, op: FamilySchema.Op, base: Map<String, Any?>?, target: String) {
+        val doc = docRef(fid, op)
+        val task = when (op) {
+            is FamilySchema.Op.Put -> doc.set(op.data)
+            is FamilySchema.Op.Create -> doc.set(op.data)
+            is FamilySchema.Op.Delete -> doc.delete()
+            is FamilySchema.Op.Update -> doc.update(op.fields)
+            is FamilySchema.Op.UpdateFamily -> doc.update(op.fields)
+        }
+        task.addOnFailureListener { e ->
+            Log.w(TAG, "쓰기 거절 $op", e)
+            scope.launch { classifyRejection(fid, op, base, target, e) }
+        }
+    }
+
+    /**
+     * (round3) 거절 이유를 서버에서 확인한 뒤에만 말한다.
+     *  - 기록 만들기: 같은 문서를 서버에서 읽어 같은 복용 기록이 정말 있으면 '가족이 먼저 기록'. 읽기도 거절되면 권한 상실.
+     *  - 그 밖: 가족 문서를 읽어 볼 수 없으면 권한 상실, 읽히면 이 변경만 거절됨.
+     */
+    private suspend fun classifyRejection(fid: String, op: FamilySchema.Op, base: Map<String, Any?>?, target: String, e: Exception) {
+        val label = SyncView.opLabel(op)
+        suspend fun read(ref: DocumentReference): Triple<Map<String, Any?>?, Boolean, Boolean> = try {
+            val s = withTimeout(10_000) { ref.get(Source.SERVER).await() }
+            Triple(if (s.exists()) s.data.orEmpty() else null, false, false)
+        } catch (x: Exception) {
+            Triple(null, isDenied(x), !isDenied(x))
+        }
+        val reason = if (op is FamilySchema.Op.Create && isDenied(e)) {
+            val (server, denied, failed) = read(docRef(fid, op))
+            when (SyncRepair.createDenied(op, server, denied, failed)) {
+                SyncRepair.CreateOutcome.DUPLICATE -> {
                     Log.i(TAG, "이미 다른 가족이 체크함: ${op.id}")
-                    _notices.tryEmit("이미 가족이 먼저 기록했어요")
-                } else {
-                    // (round2) 거절된 쓰기는 '보내지 못한 변경'으로 모아 상태 줄에 보이고 다시 보낼 수 있게 한다.
-                    // Firebase 콘솔·보안 규칙 같은 개발자용 이유는 로그에만 남긴다(v0.4 규칙 미게시면 시간 수정이 여기로 옴).
-                    Log.w(TAG, "쓰기 거절 $op", e)
-                    _failed.value = (_failed.value + Failed(fid, op, SyncView.opLabel(op))).takeLast(50)
+                    _notices.tryEmit("$target — 이미 가족이 먼저 기록했어요")
+                    return
                 }
+                SyncRepair.CreateOutcome.ACCESS_LOST -> SyncRepair.Reason.ACCESS_LOST
+                SyncRepair.CreateOutcome.REJECTED -> SyncRepair.Reason.REJECTED
             }
+        } else if (isDenied(e)) {
+            val (_, denied, _) = read(fam(fid))
+            if (denied) SyncRepair.Reason.ACCESS_LOST else SyncRepair.Reason.REJECTED
+        } else SyncRepair.Reason.REJECTED
+        synchronized(this) {
+            setFailed(SyncRepair.add(_failed.value, SyncRepair.Failure(fid, op, label, target, base, reason, System.currentTimeMillis())))
         }
     }
 

@@ -120,6 +120,21 @@ fun App(vm: AppViewModel, data: AppData) {
     var route by rememberSaveable { mutableStateOf<String?>(null) }
     var memberPage by rememberSaveable { mutableStateOf<String?>(null) }
     var askWho by rememberSaveable { mutableStateOf(false) }
+    // (round3 P2-1) 참여 직후: 가족 기록을 다 받은 뒤에야 '함께 보기 시작' 안내와 '누구 것인가요?'를 띄운다
+    var joinedPending by rememberSaveable { mutableStateOf(false) }
+    val famLoaded = data.family?.loaded == true
+    LaunchedEffect(joinedPending, famLoaded, data.family?.familyId) {
+        if (!joinedPending) return@LaunchedEffect
+        if (data.family == null) { joinedPending = false; return@LaunchedEffect }
+        if (!famLoaded) return@LaunchedEffect
+        joinedPending = false
+        if (data.members.isEmpty()) {
+            Snack.show("가족과 함께 보기 시작했어요 · 아직 가족 목록이 비어 있어요")
+        } else {
+            Snack.show("가족과 함께 보기 시작했어요")
+            if (data.me == null) askWho = true
+        }
+    }
     var invite by remember { mutableStateOf<Cloud.Invite?>(null) }
     // 하위 화면에 들어갔다 돌아와도 탭 화면의 스크롤 위치를 기억한다
     val holder = rememberSaveableStateHolder()
@@ -139,12 +154,8 @@ fun App(vm: AppViewModel, data: AppData) {
     val welcome = data.members.isEmpty() && data.family == null && tab == Tab.TODAY
     // 화면 단위 열쇠: 바뀔 때마다 들어오는 연출
     val screenKey = r ?: memberPage?.takeIf { tab == Tab.FAMILY }?.let { "page:$it" } ?: if (welcome) "welcome" else "tab:${tab.name}"
-    // 스낵바 높이: 아래 탭 위(80), 아래 고정 버튼 위(96), 하위 설정 화면은 바닥 근처(24)
-    val snackBottom = when {
-        r?.startsWith("set:") == true -> 24.dp
-        screenKey.startsWith("tab:") -> 80.dp
-        else -> 96.dp
-    }
+    // (round3) 권한을 잃었을 때 상태 줄·불러오기 화면의 '새 초대 코드로 참여' → 참여 화면
+    androidx.compose.runtime.CompositionLocalProvider(LocalRejoin provides { memberPage = null; route = "share:join" }) {
     ScreenEnter(screenKey) {
         when {
             r != null && r.startsWith("med:") -> {
@@ -175,8 +186,7 @@ fun App(vm: AppViewModel, data: AppData) {
                 BackHandler { if (!vm.busy.value) route = null }
                 JoinFamilyScreen(vm, data, onBack = { route = null }, onJoined = {
                     route = null; tab = Tab.TODAY; memberPage = null
-                    Snack.show("가족과 함께 보기 시작했어요")
-                    askWho = true
+                    joinedPending = true
                 })
             }
             r != null && r.startsWith("set:") -> {
@@ -241,10 +251,12 @@ fun App(vm: AppViewModel, data: AppData) {
             }
         }
     }
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        SnackHost(bottom = snackBottom)
+        SnackHost()
     }
 
+    RetryReportDialog(vm)
     if (askWho && data.family != null) {
         WhoAmIDialog(data, onDismiss = { askWho = false }) { id ->
             vm.setMe(id)
@@ -286,6 +298,7 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
+            .snackAnchor()
             .background(if (s == AppStyle.BOLD) p.paper else p.surface)
             .navigationBarsPadding()
     ) {
