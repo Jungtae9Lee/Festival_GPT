@@ -9,6 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -49,7 +52,10 @@ fun FamilyScreen(
     }
     TabPage(title = "가족", sub = "누가 무엇을 먹는지 정해요") {
         if (data.family != null) item(key = "share") { shareCard() }
-        item(key = "members") {
+        if (data.family?.loaded == false) {
+            // (round2) 가족 기록을 처음 받기 전: 빈 목록·'가족 추가' 대신 불러오는 중
+            item(key = "loading") { FamilyLoading(vm, data) }
+        } else item(key = "members") {
             ListHeader(if (data.members.isEmpty()) "구성원" else "구성원 ${data.members.size}명")
             val st = look()
             val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
@@ -108,7 +114,9 @@ fun FamilyScreen(
     if (leaving) {
         AppDialog(
             "이 휴대폰에서 가족 공유를 끌까요?",
-            "지금까지의 가족 기록은 이 휴대폰에 남고, 앞으로는 이 휴대폰 안에서만 바뀌어요. 다른 가족 휴대폰에는 영향이 없어요. 다시 함께 보려면 새 초대 코드가 필요해요.",
+            "지금까지 받은 가족 기록은 이 휴대폰에 남고, 앞으로는 이 휴대폰 안에서만 바뀌어요. " +
+                "서버의 가족 기록은 다른 가족 휴대폰에 그대로 남아요. 다시 함께 보려면 새 초대 코드가 필요해요." +
+                if (vm.backups.collectAsStateWithLifecycle().value.isNotEmpty()) " 참여 전 기록은 공유를 끈 뒤 가족 화면에서 되살릴 수 있어요." else "",
             "공유 끄기", onDismiss = { leaving = false }, onConfirm = { leaving = false; vm.leaveFamily() }, danger = true,
         )
     }
@@ -138,7 +146,8 @@ fun MemberPage(
                 Spacer(Modifier.width(Space.l))
                 Column {
                     Text(m.name, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                    Text(if (meds.isEmpty()) "아직 등록한 약이 없어요" else "약·영양제 ${meds.size}개", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
+                    // (round2) 약이 없을 때는 아래 빈 화면 제목 하나로만 말한다(중복 문구 없앰)
+                    if (meds.isNotEmpty()) Text("약·영양제 ${meds.size}개", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
                 }
             }
             if (meds.isEmpty()) {
@@ -154,7 +163,7 @@ fun MemberPage(
                     meds.forEachIndexed { i, med ->
                         if (i > 0) RowDivider(rowPad)
                         val times = med.times.sortedBy { it.minuteOf(data.settings) }
-                            .joinToString(", ") { t -> t.slot?.let { "${it.label} ${formatClock(t.minuteOf(data.settings)).substringAfter(' ')}" } ?: formatClock(t.minute) }
+                            .joinToString(", ") { t -> timeLabel(t, data.settings) }
                         ListRow(
                             listOf(med.name, med.amount).filter { it.isNotBlank() }.joinToString(" · "),
                             sub = listOfNotNull("${daysLabel(med.days)} · $times", med.memo.ifBlank { null }).joinToString("\n"),
@@ -305,7 +314,8 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
     var memo by rememberSaveable { mutableStateOf(existing?.memo ?: "") }
     var days by rememberSaveable { mutableIntStateOf(existing?.days ?: ALL_DAYS) }
     // 복용 시각들을 key 문자열로 저장 (회전해도 유지)
-    var timeKeys by rememberSaveable { mutableStateOf(existing?.times?.map { it.key } ?: listOf(DoseTime(Slot.MORNING).key)) }
+    // (round2) 새 약은 먹는 때를 미리 골라 두지 않는다 — 직접 골라야 등록할 수 있다
+    var timeKeys by rememberSaveable { mutableStateOf(existing?.times?.map { it.key } ?: emptyList()) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val times = timeKeys.mapNotNull { DoseTime.parse(it) }
     val focus = LocalFocusManager.current
@@ -360,42 +370,33 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 modifier = Modifier.fillMaxWidth().padding(top = Space.s),
             )
             if (existing == null) {
-                Spacer(Modifier.height(Space.m))
-                Text("자주 쓰는 이름", style = MaterialTheme.typography.labelMedium, color = p.ink3)
-                Spacer(Modifier.height(Space.s))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    NameChips.visible(data).forEach { s ->
-                        RemovableChip(s, name.trim() == s, { name = s; focus.clearFocus() }, { vm.hideName(s) })
+                // (round2) 추천 이름은 입력 아래 한 줄(옆으로 넘김)만. 숨기기(X)는 설정 → 약 이름 목록에서.
+                val q = name.trim()
+                val names = NameChips.visible(data).let { all -> if (q.isEmpty()) all else all.filter { it != q && it.contains(q, ignoreCase = true) } }
+                if (names.isNotEmpty()) {
+                    Spacer(Modifier.height(Space.s))
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    ) {
+                        names.forEach { s -> Chip(s, name.trim() == s, { name = s; focus.clearFocus() }, single = true) }
                     }
+                    Text(
+                        "자주 쓰는 이름은 설정 → 약 이름 목록에서 정리해요.",
+                        style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                        modifier = Modifier.padding(top = Space.xs),
+                    )
                 }
-                Text(
-                    "직접 적어 저장한 이름도 여기 나와요. 필요 없는 이름은 X로 빼요.",
-                    style = MaterialTheme.typography.bodySmall, color = p.ink3,
-                    modifier = Modifier.padding(top = Space.s),
-                )
             }
 
-            EditorLabel("한 번에 먹는 양")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                AMOUNT_SUGGEST.forEach { s -> Chip(s, amount == s, { amount = if (amount == s) "" else s }) }
-            }
-            Spacer(Modifier.height(Space.s))
-            AppTextField(
-                value = amount, onValueChange = { amount = it }, maxLength = 12,
-                placeholder = "직접 적기 (예: 반 알)",
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                onImeAction = { focus.clearFocus() },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "한 번에 먹는 양 직접 적기" },
-            )
-
-            EditorLabel("언제 먹나요", error = times.isEmpty())
+            EditorLabel("언제 먹나요")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Slot.entries.forEach { s ->
                     val k = DoseTime(s).key
-                    Chip("${s.label} ${formatClock(data.settings.slotMinute(s)).substringAfter(' ')}", k in timeKeys, { toggleKey(k) })
+                    Chip(timeLabel(DoseTime(s), data.settings), k in timeKeys, { toggleKey(k) })
                 }
                 times.filter { it.slot == null }.sortedBy { it.minute }.forEach { t ->
-                    RemovableChip(formatClock(t.minute), true, {}, { toggleKey(t.key) })
+                    RemovableChip(formatClock(t.minute), true, null, { toggleKey(t.key) }, removeLabel = "${formatClock(t.minute)} 빼기")
                 }
                 Row(
                     Modifier
@@ -412,44 +413,67 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 }
             }
             Text(
-                if (times.isEmpty()) "먹는 때를 하나 이상 골라 주세요." else "아침·점심·저녁·자기 전 시각은 설정에서 바꿀 수 있어요.",
-                style = MaterialTheme.typography.bodySmall, color = if (times.isEmpty()) p.danger else p.ink3,
+                if (times.isEmpty()) "먹는 때를 하나 이상 골라 주세요. 여러 개 고를 수 있어요." else "아침·점심·저녁·자기 전 시각은 설정에서 바꿀 수 있어요.",
+                style = MaterialTheme.typography.bodySmall, color = if (times.isEmpty()) p.ink2 else p.ink3,
                 modifier = Modifier.padding(top = Space.s),
             )
 
-            EditorLabel("요일", error = days == 0)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DayOfWeek.entries.forEach { d ->
-                    val on = takesOn(days, d)
-                    val shape = RoundedCornerShape(Look.inputRadius(look()))
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(shape)
-                            .background(if (on) p.accentSoft else p.paper2)
-                            .border(if (on) 1.5.dp else 0.dp, if (on) p.accent else p.paper2, shape)
-                            .clickable(role = Role.Checkbox) { days = days xor dayBit(d) }
-                            .semantics { selected = on; stateDescription = if (on) "먹는 날" else "안 먹는 날" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            dayName(d),
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
-                            color = if (on) p.onSelected else p.ink3,
-                        )
+            EditorLabel("먹는 요일", error = days == 0)
+            // (round2) 한 칸 48dp 이상: 좁은 화면(7칸이 안 들어가면)은 4+3 두 줄. 칸마다 '월요일, 먹는 날' 체크로 읽힌다.
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val perRow = if (maxWidth >= 48.dp * 7 + 6.dp * 6) 7 else 4
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DayOfWeek.entries.chunked(perRow).forEach { rowDays ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowDays.forEach { d ->
+                                val on = takesOn(days, d)
+                                val shape = RoundedCornerShape(Look.inputRadius(look()))
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(shape)
+                                        .background(if (on) p.accentSoft else p.paper2)
+                                        .border(if (on) 1.5.dp else 0.dp, if (on) p.accent else p.paper2, shape)
+                                        .toggleable(value = on, role = Role.Checkbox) { days = days xor dayBit(d) }
+                                        .semantics { contentDescription = "${dayName(d)}요일" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        dayName(d),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+                                        color = if (on) p.onSelected else p.ink3,
+                                    )
+                                }
+                            }
+                            // 두 줄일 때 둘째 줄 빈칸
+                            repeat(perRow - rowDays.size) { Spacer(Modifier.weight(1f)) }
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(Space.s))
             Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                Chip("매일", days == ALL_DAYS, { days = ALL_DAYS })
-                Chip("평일", days == 0b001_1111, { days = 0b001_1111 })
-                Chip("주말", days == 0b110_0000, { days = 0b110_0000 })
+                Chip("매일", days == ALL_DAYS, { days = ALL_DAYS }, single = true)
+                Chip("평일", days == 0b001_1111, { days = 0b001_1111 }, single = true)
+                Chip("주말", days == 0b110_0000, { days = 0b110_0000 }, single = true)
             }
             if (days == 0) {
                 Text("요일을 하나 이상 골라 주세요.", style = MaterialTheme.typography.bodySmall, color = p.danger, modifier = Modifier.padding(top = Space.s))
             }
+
+            EditorLabel("한 번에 먹는 양")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                AMOUNT_SUGGEST.forEach { s -> Chip(s, amount == s, { amount = if (amount == s) "" else s }) }
+            }
+            Spacer(Modifier.height(Space.s))
+            AppTextField(
+                value = amount, onValueChange = { amount = it }, maxLength = 12,
+                placeholder = "직접 적기 (예: 반 알)",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                onImeAction = { focus.clearFocus() },
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "한 번에 먹는 양 직접 적기" },
+            )
 
             EditorLabel("메모")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
@@ -481,7 +505,8 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 name.isBlank() -> "이름을 적으면 저장할 수 있어요"
                 times.isEmpty() -> "먹는 때를 하나 이상 골라 주세요"
                 days == 0 -> "요일을 하나 이상 골라 주세요"
-                else -> null
+                // (round2) 버튼 바로 위에 지금 고른 일정 요약
+                else -> medSummary(times, days, amount, data.settings)
             },
         ) {
             AppButton(if (existing == null) "등록하기" else "저장", save, Modifier.weight(1f), enabled = valid)

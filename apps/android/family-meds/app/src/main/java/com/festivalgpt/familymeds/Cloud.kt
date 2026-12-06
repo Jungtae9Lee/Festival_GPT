@@ -135,7 +135,8 @@ object Cloud {
             chunk.forEach { op -> applyTo(batch, ref, op) }
             withTimeout(30_000) { batch.commit().await() }
         }
-        Repo.store(ctx).updateData { it.copy(family = FamilyLink(ref.id, meId, name)) }
+        // 방금 올린 것이 곧 가족 기록이라 '받은 적 있음'으로 시작
+        Repo.store(ctx).updateData { it.copy(family = FamilyLink(ref.id, meId, name, syncedAt = System.currentTimeMillis())) }
         startListening(ctx, ref.id)
         return ref.id
     }
@@ -219,17 +220,16 @@ object Cloud {
         }
         // 4) 기기 데이터 백업 후 가족 데이터로
         val name = runCatching { withTimeout(10_000) { fam(fid).get(Source.SERVER).await() }.getString("name") }.getOrNull() ?: ""
+        // (round2) 참여 전 기록은 시각을 붙인 새 파일로 보관(덮어쓰지 않음). 공유를 끄면 가족 화면에서 되살린다.
         val before = Repo.current(ctx)
-        if (before.members.isNotEmpty()) backupFile(ctx).writeText(Codec.encode(before.copy(family = null)))
+        if (LocalBackups.worthKeeping(before)) Backups.save(ctx, LocalBackups.Kind.JOIN, before)
         Repo.store(ctx).updateData {
-            AppData(settings = it.settings.copy(slotMinutes = emptyMap(), remindMineOnly = true), family = FamilyLink(fid, null, name))
+            AppData(settings = it.settings.copy(slotMinutes = emptyMap(), remindMineOnly = true), family = FamilyLink(fid, null, name, syncedAt = null))
         }
         loadOlderHistory(ctx, fid)
         startListening(ctx, fid)
         return JoinResult.JOINED
     }
-
-    fun backupFile(ctx: Context): File = File(ctx.filesDir, "local_backup_before_family.json")
 
     /** 듣는 범위보다 오래된 기록을 한 번만 받아 온다(새로 참여한 휴대폰의 기록 화면용). */
     private suspend fun loadOlderHistory(ctx: Context, fid: String) {
@@ -265,6 +265,8 @@ object Cloud {
         Repo.store(ctx).updateData { it.copy(family = null) }
         _status.value = Status.LOCAL
         _error.value = null
+        _failed.value = emptyList()
+        _pending.value = false
     }
 
     // ---------- 실시간 듣기 ----------
@@ -276,6 +278,28 @@ object Cloud {
         var remote = FamilySchema.Remote()
         val got = BooleanArray(4)
         val cached = BooleanArray(4) { true }
+        val pending = BooleanArray(4)
+    }
+
+    /** (round2) 이 휴대폰에서 바꾼 것 중 아직 서버가 확인하지 않은 것이 있는지(스냅샷 hasPendingWrites) */
+    private val _pending = MutableStateFlow(false)
+    val pending: StateFlow<Boolean> = _pending.asStateFlow()
+
+    /** (round2) 서버가 거절한 쓰기. 화면에 '보내지 못한 변경 N건 · 다시 보내기'로 보인다. */
+    data class Failed(val fid: String, val op: FamilySchema.Op, val label: String)
+
+    private val _failed = MutableStateFlow<List<Failed>>(emptyList())
+    val failed: StateFlow<List<Failed>> = _failed.asStateFlow()
+
+    /** 거절된 쓰기를 다시 보낸다(그사이 가족이 같은 기록을 먼저 만들었으면 그쪽이 남는다). */
+    fun retryFailed() {
+        val list = _failed.value
+        _failed.value = emptyList()
+        list.groupBy { it.fid }.forEach { (fid, l) -> push(fid, l.map { it.op }) }
+    }
+
+    fun dismissFailed() {
+        _failed.value = emptyList()
     }
 
     /** 가족 데이터 듣기 시작(이미 같은 가족·같은 날 범위로 듣고 있으면 그대로). */
@@ -285,6 +309,7 @@ object Cloud {
         val start = FamilySchema.windowStart(LocalDate.now().toEpochDay())
         if (listening == fid to start) return
         stopListening()
+        if (listening?.first != fid) _failed.value = _failed.value.filter { it.fid == fid }
         listening = fid to start
         _status.value = Status.CONNECTING
         val app = ctx.applicationContext
@@ -295,20 +320,28 @@ object Cloud {
             Log.w(TAG, "listen error", e)
             _status.value = Status.ERROR
             _error.value = if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
-                "이 가족 데이터를 볼 권한이 없어요. 가족에서 빠졌을 수 있어요."
-            else "가족 데이터를 받지 못했어요 (${e.code})"
+                "이 휴대폰이 가족에서 빠졌을 수 있어요. 가족에게 새 초대 코드를 받아 주세요."
+            else "잠시 뒤 다시 연결해 볼게요."
         }
 
-        fun publish(i: Int, fromCache: Boolean) {
+        fun publish(i: Int, meta: com.google.firebase.firestore.SnapshotMetadata) {
             acc.got[i] = true
-            acc.cached[i] = fromCache
+            acc.cached[i] = meta.isFromCache
+            acc.pending[i] = meta.hasPendingWrites()
+            _pending.value = acc.pending.any { it }
             if (!acc.got.all { it }) return
-            _status.value = if (acc.cached.any { it }) Status.OFFLINE else Status.LIVE
+            val anyCached = acc.cached.any { it }
+            _status.value = if (anyCached) Status.OFFLINE else Status.LIVE
             _error.value = null
             val remote = acc.remote
             scope.launch {
                 val d = Repo.store(app).updateData { cur ->
-                    if (cur.family?.familyId != fid) cur else FamilySchema.merge(cur, remote)
+                    val f = cur.family
+                    // (round2) 서버에서 한 번도 못 받았는데 캐시(빈 것일 수 있음)뿐이면 합치지 않고 '불러오는 중'으로 둔다
+                    if (f?.familyId != fid || !SyncView.shouldMerge(anyCached, f.loaded)) cur
+                    else FamilySchema.merge(cur, remote).let { m ->
+                        if (anyCached) m else m.copy(family = m.family?.copy(syncedAt = System.currentTimeMillis()))
+                    }
                 }
                 Reminders.reschedule(app, d)
             }
@@ -318,19 +351,19 @@ object Cloud {
             if (e != null) return@addSnapshotListener onError(e)
             if (s == null) return@addSnapshotListener
             acc.remote = acc.remote.copy(name = s.getString("name") ?: "", slotMinutes = FamilySchema.slotsFrom(s.get("slotMinutes")))
-            publish(0, s.metadata.isFromCache)
+            publish(0, s.metadata)
         }
         regs += ref.collection(FamilySchema.PEOPLE).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
             if (e != null) return@addSnapshotListener onError(e)
             if (s == null) return@addSnapshotListener
             acc.remote = acc.remote.copy(people = s.documents.map { FamilySchema.personFrom(it.id, it.data.orEmpty()) })
-            publish(1, s.metadata.isFromCache)
+            publish(1, s.metadata)
         }
         regs += ref.collection(FamilySchema.MEDS).addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
             if (e != null) return@addSnapshotListener onError(e)
             if (s == null) return@addSnapshotListener
             acc.remote = acc.remote.copy(meds = s.documents.mapNotNull { FamilySchema.medFrom(it.id, it.data.orEmpty()) })
-            publish(2, s.metadata.isFromCache)
+            publish(2, s.metadata)
         }
         regs += ref.collection(FamilySchema.LOGS).whereGreaterThanOrEqualTo("day", start)
             .addSnapshotListener(MetadataChanges.INCLUDE) { s, e ->
@@ -340,7 +373,7 @@ object Cloud {
                     logs = s.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
                         .associate { it.first to (it.second to it.third) }
                 )
-                publish(3, s.metadata.isFromCache)
+                publish(3, s.metadata)
             }
     }
 
@@ -381,17 +414,16 @@ object Cloud {
                 is FamilySchema.Op.UpdateFamily -> ref.update(op.fields)
             }
             task.addOnFailureListener { e ->
-                if (op is FamilySchema.Op.Create && (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                val denied = (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                if (op is FamilySchema.Op.Create && denied) {
+                    // 같은 복용을 다른 가족이 먼저 기록 → 그쪽이 남고 화면은 리스너가 맞춘다. 실패가 아니라 안내만.
                     Log.i(TAG, "이미 다른 가족이 체크함: ${op.id}")
-                } else if (op is FamilySchema.Op.Update && (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                    // v0.4 규칙(기록의 at만 고치기)이 아직 게시되지 않은 프로젝트. 화면은 리스너가 서버 값으로 되돌린다.
-                    Log.w(TAG, "시간 수정 거절(규칙 v0.4 미게시?): ${op.id}", e)
-                    val msg = "시간 수정을 저장하지 못했어요. Firestore 보안 규칙(v0.4)을 다시 게시해 주세요."
-                    _error.value = msg
-                    _notices.tryEmit(msg)
+                    _notices.tryEmit("이미 가족이 먼저 기록했어요")
                 } else {
-                    Log.w(TAG, "쓰기 실패 $op", e)
-                    _error.value = "변경 내용을 저장하지 못했어요"
+                    // (round2) 거절된 쓰기는 '보내지 못한 변경'으로 모아 상태 줄에 보이고 다시 보낼 수 있게 한다.
+                    // Firebase 콘솔·보안 규칙 같은 개발자용 이유는 로그에만 남긴다(v0.4 규칙 미게시면 시간 수정이 여기로 옴).
+                    Log.w(TAG, "쓰기 거절 $op", e)
+                    _failed.value = (_failed.value + Failed(fid, op, SyncView.opLabel(op))).takeLast(50)
                 }
             }
         }

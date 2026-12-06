@@ -1,8 +1,12 @@
 package com.festivalgpt.familymeds
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -89,6 +94,10 @@ fun takenLabel(takenAt: Long, doseDay: LocalDate, zone: ZoneId = ZoneId.systemDe
     return if (d == doseDay) "복약 $clock" else "복약 ${d.monthValue}월 ${d.dayOfMonth}일 $clock"
 }
 
+/** (round2) 기록 줄 상태 한 덩어리: "복약 완료 · 오후 9:36" (다른 날이면 "복약 완료 · 12월 7일 오전 0:20") */
+fun takenSummary(takenAt: Long, doseDay: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String =
+    "복약 완료 · " + takenLabel(takenAt, doseDay, zone).removePrefix("복약 ")
+
 /** "아들이 기록", 본인이 누른 것은 "본인이 기록". 누가 눌렀는지 모르면 null(로컬 모드). */
 fun recorderLabel(dose: Dose, recorder: Member?): String? = when {
     recorder == null -> null
@@ -131,18 +140,15 @@ fun TakenInfo(
     val p = pal()
     val at = dose.takenAt ?: return
     Column(modifier) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("복약 완료", style = MaterialTheme.typography.labelLarge, color = p.done)
-            }
-            Text("·", style = MaterialTheme.typography.labelLarge, color = p.ink4, modifier = Modifier.clearAndSetSemantics {})
-            Text(takenLabel(at, doseDay).removePrefix("복약 "), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = p.ink)
+        // '복약 완료 · 오후 2:33'을 한 덩어리로: 큰 글자에서도 '복약 완료 ·'와 시각이 따로 떨어지지 않게 (round2)
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                takenSummary(at, doseDay),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = p.done,
+            )
         }
         val who = recorderLabel(dose, recorder)
         if (who != null && recorder != null) {
@@ -195,7 +201,7 @@ fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String =
  * 읽기는 줄(DoseRow)이 한 번에 하므로 버튼은 따로 읽지 않는다.
  */
 @Composable
-fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false) {
+fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false, a11y: String = "먹었음으로 기록", alignStart: Boolean = false) {
     val p = pal()
     val big = LocalBigText.current
     val fill = remember { mutableFloatStateOf(if (taken) 1f else 0f) }
@@ -208,7 +214,8 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false)
         }
         last[0] = taken
         if (taken) {
-            launch {
+            // 퍼지는 알갱이는 큰 움직임: 모션 줄이기면 생략
+            if (!ReduceMotion.on) launch {
                 kotlinx.coroutines.delay(AnimConfig.CHECK_MS / 3)
                 frameProgress(AnimConfig.BURST_MS) { burst.floatValue = it }
                 burst.floatValue = -1f
@@ -235,7 +242,7 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false)
     val f = fill.floatValue
     // 앞 55%: 알약 → 동그라미(살짝 튀며), 뒤: 체크 그리기
     val shrink = easeInOutCubic((f / 0.55f).coerceIn(0f, 1f))
-    val pop = if (f in 0.001f..0.999f) 1f + 0.08f * sin((f * Math.PI).toFloat()) else 1f
+    val pop = if (f in 0.001f..0.999f && !ReduceMotion.on) 1f + 0.08f * sin((f * Math.PI).toFloat()) else 1f
     val w = dpLerp(pillW, h, shrink)
     val checkPath = remember { Path() }
     val seg = remember { Path() }
@@ -245,14 +252,16 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false)
             .width(pillW)
             .heightIn(min = 48.dp)
             .then(
-                if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick)
-                else Modifier
-            )
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.CenterEnd,
+                // 기록하는 유일한 곳: 누가·무엇·언제가 들어간 이름을 읽어 준다 (round2)
+                if (onClick != null) Modifier
+                    .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+                    .semantics { contentDescription = a11y }
+                else Modifier.clearAndSetSemantics {}
+            ),
+        contentAlignment = if (alignStart) Alignment.CenterStart else Alignment.CenterEnd,
     ) {
         // 퍼지는 알갱이(동그라미 둘레)
-        Canvas(Modifier.size(h).align(Alignment.CenterEnd)) {
+        Canvas(Modifier.size(h).align(if (alignStart) Alignment.CenterStart else Alignment.CenterEnd).clearAndSetSemantics {}) {
             val b = burst.floatValue
             if (b in 0f..1f) {
                 val c = center
@@ -274,8 +283,10 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false)
                 .graphicsLayer { scaleX = press * pop; scaleY = press * pop }
                 .width(w)
                 .height(h)
-                .clip(RoundedCornerShape(50))
-                .background(lerp(p.accentSoft, p.accent, shrink)),
+                // 아직 안 먹은 버튼은 스타일의 버튼 모양(정돈된 칸은 반경 8), 먹으면 공통 동그라미로
+                .clip(if (look() == AppStyle.OUTLINED) RoundedCornerShape(dpLerp(8.dp, h / 2, shrink)) else RoundedCornerShape(50))
+                .background(lerp(p.accentSoft, p.accent, shrink))
+                .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
             val textAlpha = (1f - shrink * 2.5f).coerceIn(0f, 1f)
@@ -329,21 +340,27 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
     val range = editableDays(doseDay, today)
     val days = generateSequence(range.start) { it.plusDays(1) }.takeWhile { it <= range.endInclusive }.toList()
     var day by rememberSaveable { mutableStateOf(at.toLocalDate().coerceIn(range.start, range.endInclusive).toEpochDay()) }
-    var error by rememberSaveable { mutableStateOf(false) }
-    val time = rememberTimePickerState(at.hour, at.minute, is24Hour = false)
+    val time = rememberTimePickerState(at.hour, at.minute, is24Hour = is24h())
     val pickDay = LocalDate.ofEpochDay(day)
+    // (round2) 고르는 동안 바로 판단하고, 이유는 저장 버튼 바로 위에
+    val picked = editedTakenAt(pickDay, time.hour * 60 + time.minute, System.currentTimeMillis(), zone)
 
     AppBottomSheet(
         onDismiss = onDismiss,
         title = "복약 시간 수정",
         sub = "${dose.member.name} · ${dose.med.name} · ${plannedLabel(dose)}",
         actions = { sheet ->
+            if (picked == null) {
+                Text(
+                    "아직 오지 않은 시각이에요. 지금보다 앞선 시각을 골라 주세요.",
+                    style = MaterialTheme.typography.bodyMedium, color = p.danger,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xxl, vertical = Space.xs)
+                        .semantics { error("아직 오지 않은 시각"); liveRegion = LiveRegionMode.Polite },
+                )
+            }
             SheetActions {
                 AppButton("닫기", { sheet.close() }, Modifier.weight(1f), kind = BtnKind.SECONDARY)
-                AppButton("저장", {
-                    val ms = editedTakenAt(pickDay, time.hour * 60 + time.minute, System.currentTimeMillis(), zone)
-                    if (ms == null) error = true else sheet.close { onSave(ms) }
-                }, Modifier.weight(2f))
+                AppButton("저장", { picked?.let { ms -> sheet.close { onSave(ms) } } }, Modifier.weight(2f), enabled = picked != null)
             }
         },
     ) {
@@ -354,7 +371,7 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
                 Segmented(
                     options = days.map { dayChoiceLabel(it, today) },
                     selected = days.indexOf(pickDay).coerceAtLeast(0),
-                    onSelect = { i -> day = days[i].toEpochDay(); error = false },
+                    onSelect = { i -> day = days[i].toEpochDay() },
                 )
                 Spacer(Modifier.height(Space.l))
             }
@@ -362,24 +379,17 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
             Spacer(Modifier.height(Space.s))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 Chip("예정 시각 ${formatClock(dose.minute)}", false, {
-                    day = doseDay.toEpochDay(); time.hour = dose.minute / 60; time.minute = dose.minute % 60; error = false
+                    day = doseDay.toEpochDay(); time.hour = dose.minute / 60; time.minute = dose.minute % 60
                 })
                 if (range.contains(today)) {
                     Chip("지금", false, {
                         val n = java.time.LocalTime.now()
-                        day = today.toEpochDay(); time.hour = n.hour; time.minute = n.minute; error = false
+                        day = today.toEpochDay(); time.hour = n.hour; time.minute = n.minute
                     })
                 }
             }
             Spacer(Modifier.height(Space.l))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AppTimePicker(time) }
-            if (error) {
-                Text(
-                    "아직 오지 않은 시각이에요. 지금보다 앞선 시각을 골라 주세요.",
-                    style = MaterialTheme.typography.bodyMedium, color = p.danger,
-                    modifier = Modifier.padding(top = Space.s).semantics { error("아직 오지 않은 시각") },
-                )
-            }
         }
     }
 }
@@ -394,6 +404,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             .fillMaxWidth()
             .clip(shape)
             .background(p.paper2)
+            .selectableGroup()
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -402,11 +413,10 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape((Look.inputRadius(look()) - 2.dp).coerceAtLeast(2.dp)))
                     .background(if (sel) p.surface else Color.Transparent)
-                    .clickable(role = Role.RadioButton) { onSelect(i) }
-                    .semantics { this.selected = sel },
+                    .selectable(selected = sel, role = Role.RadioButton) { onSelect(i) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

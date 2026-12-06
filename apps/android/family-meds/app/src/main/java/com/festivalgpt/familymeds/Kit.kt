@@ -1,5 +1,11 @@
 package com.festivalgpt.familymeds
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -143,7 +149,7 @@ private fun btnColors(kind: BtnKind, enabled: Boolean): Pair<Color, Color> {
         BtnKind.PRIMARY -> p.primary to p.onPrimary
         BtnKind.WEAK -> p.accentSoft to p.onSelected
         BtnKind.SECONDARY -> (if (look() == AppStyle.OUTLINED) p.surface else p.paper2) to p.ink
-        BtnKind.DANGER -> p.danger to Color.White
+        BtnKind.DANGER -> p.danger to p.onDanger
         BtnKind.DANGER_WEAK -> p.warningFill to p.danger
     }
 }
@@ -178,13 +184,18 @@ fun AppButton(
     val (bg, fg) = btnColors(kind, enabled || loading)
     val shape = Look.buttonShape(look())
     val outlinedSecondary = look() == AppStyle.OUTLINED && kind == BtnKind.SECONDARY && enabled
+    val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier
+            // (round2) 작은 버튼도 누르는 자리는 48dp를 실제로 차지한다(보이는 면은 40dp)
+            .then(if (size == BtnSize.S) Modifier.minimumInteractiveComponentSize() else Modifier)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .defaultMinSize(minHeight = size.height, minWidth = 48.dp)
             .clip(shape)
             .background(bg)
             .then(if (outlinedSecondary) Modifier.border(1.dp, pal().outline, shape) else Modifier)
+            // (round2) 키보드·스위치 조작 때 어디에 있는지 보이는 초점 테두리
+            .then(if (focused) Modifier.border(2.dp, pal().ink, shape) else Modifier)
             .clickable(
                 interactionSource = interaction, indication = null,
                 enabled = active, role = Role.Button, onClick = onClick,
@@ -221,6 +232,8 @@ fun AppButton(
 fun Spinner(color: Color, size: Dp = 22.dp, modifier: Modifier = Modifier) {
     val t = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
+        // (round2) 모션 줄이기: 돌지 않는 고리. 기다리는 중이라는 건 버튼의 '진행 중'·화면 문구로 알린다
+        if (ReduceMotion.on) { t.floatValue = 0.1f; return@LaunchedEffect }
         val start = withFrameNanos { it }
         while (true) {
             val now = withFrameNanos { it }
@@ -471,8 +484,23 @@ fun TabPage(
         }
     }
     val scrolled by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 4 } }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().background(p.paper).statusBarsPadding()) {
+    // (round2) 헤더는 목록 위에 겹쳐 둔다. 도구 버튼이 없는 탭은 첫 화면에서 빈 56dp를 비워 두지 않고 큰 제목을 바로 위로 당긴다.
+    // 스크롤하면 헤더 면이 차오르며 작은 제목·1dp 구분선이 고정된다. 제목은 의미 트리에 하나만(큰 제목 ↔ 작은 제목).
+    var hasActions by remember { mutableStateOf(false) }
+    val topPad = if (hasActions || !showTitle) 56.dp else Space.m
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(), state = state,
+            contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topPad),
+        ) {
+            if (showTitle) item(key = "__title") { LargeTitle(title, sub, Modifier.alpha(1f - collapse * 0.6f), heading = collapse < 0.5f) }
+            content()
+        }
+        Column(
+            Modifier.fillMaxWidth()
+                .background(p.paper.copy(alpha = if (hasActions || !showTitle) 1f else collapse))
+                .statusBarsPadding()
+        ) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -489,22 +517,24 @@ fun TabPage(
                         .alpha(collapse)
                         .then(if (collapse < 0.5f) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
                 )
-                actions()
+                Row(
+                    Modifier.onSizeChanged { hasActions = it.width > 0 },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(p.rule.copy(alpha = if (scrolled) 1f else 0f)))
-        }
-        LazyColumn(Modifier.weight(1f), state = state) {
-            if (showTitle) item(key = "__title") { LargeTitle(title, sub, Modifier.alpha(1f - collapse * 0.6f)) }
-            content()
         }
     }
 }
 
 /** 큰 제목 + 작은 설명 */
 @Composable
-fun LargeTitle(title: String, sub: String? = null, modifier: Modifier = Modifier) {
+fun LargeTitle(title: String, sub: String? = null, modifier: Modifier = Modifier, heading: Boolean = true) {
     Column(modifier.fillMaxWidth().padding(start = ScreenPad, end = ScreenPad, top = 0.dp, bottom = Space.l)) {
-        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+        Text(
+            title, style = MaterialTheme.typography.headlineLarge,
+            modifier = if (heading) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {},
+        )
         if (sub != null) {
             Spacer(Modifier.height(Space.xs))
             Text(sub, style = MaterialTheme.typography.bodyLarge, color = pal().ink3)
@@ -532,11 +562,11 @@ fun AppDialog(
     val p = pal()
     val prog = remember { mutableFloatStateOf(0f) }
     var closing by remember { mutableStateOf<(() -> Unit)?>(null) }
-    LaunchedEffect(Unit) { frameProgress(Motion.DIALOG_IN) { prog.floatValue = easeOutCubic(it) } }
+    LaunchedEffect(Unit) { motionProgress(Motion.DIALOG_IN) { prog.floatValue = easeOutCubic(it) } }
     LaunchedEffect(closing) {
         val then = closing ?: return@LaunchedEffect
         val from = prog.floatValue
-        frameProgress(Motion.DIALOG_OUT) { prog.floatValue = from * (1f - it) }
+        motionProgress(Motion.DIALOG_OUT) { prog.floatValue = from * (1f - it) }
         then()
     }
     val close = { then: () -> Unit -> if (closing == null) closing = then }
@@ -605,11 +635,11 @@ fun AppBottomSheet(
     val drag = remember { mutableFloatStateOf(0f) }
     var sheetH by remember { mutableFloatStateOf(1f) }
     var closing by remember { mutableStateOf<(() -> Unit)?>(null) }
-    LaunchedEffect(Unit) { frameProgress(Motion.SHEET_IN) { prog.floatValue = easeOutCubic(it) } }
+    LaunchedEffect(Unit) { motionProgress(Motion.SHEET_IN) { prog.floatValue = easeOutCubic(it) } }
     LaunchedEffect(closing) {
         val then = closing ?: return@LaunchedEffect
         val from = prog.floatValue
-        frameProgress(Motion.SHEET_OUT) { prog.floatValue = from * (1f - easeInOutCubic(it)) }
+        motionProgress(Motion.SHEET_OUT) { prog.floatValue = from * (1f - easeInOutCubic(it)) }
         then()
         onDismiss()
     }
@@ -747,17 +777,61 @@ data class SnackMsg(
     val onAction: (() -> Unit)? = null,
     val millis: Long = 4000,
     val id: Long = System.nanoTime(),
+    /** (round2) 묶인 되돌리기 수(1 = 하나) */
+    val count: Int = 1,
 )
+
+/**
+ * (round2) 스낵바 차례 정하기 — 되돌리기가 있는 안내는 다른 안내에 덮이지 않는다.
+ *  - 되돌리기 위에 또 되돌리기: 하나로 묶어 '모두 되돌리기'(나중 것부터 되돌림)
+ *  - 되돌리기 위에 그냥 안내: 되돌리기가 끝난 뒤 보여 줌(줄 세움)
+ *  - 그냥 안내 위에는: 새 것으로 바꿈
+ */
+object SnackQueue {
+    data class State(val current: SnackMsg? = null, val queue: List<SnackMsg> = emptyList())
+
+    fun push(s: State, m: SnackMsg): State {
+        val cur = s.current ?: return State(m, s.queue)
+        return when {
+            cur.action != null && m.action != null -> {
+                val a = cur.onAction
+                val b = m.onAction
+                val n = cur.count + m.count
+                State(
+                    m.copy(
+                        text = "${m.text} 외 ${n - 1}건",
+                        action = "모두 되돌리기",
+                        onAction = { b?.invoke(); a?.invoke() },
+                        count = n,
+                    ),
+                    s.queue,
+                )
+            }
+            cur.action != null -> State(cur, (s.queue + m).takeLast(3))
+            else -> State(m, s.queue)
+        }
+    }
+
+    fun pop(s: State, id: Long): State =
+        if (s.current?.id != id) s else State(s.queue.firstOrNull(), s.queue.drop(1))
+}
 
 /** 앱 안 짧은 안내 + 실행 취소 (어느 화면에서든 띄울 수 있게 전역 하나) */
 object Snack {
+    private val q = MutableStateFlow(SnackQueue.State())
     private val _state = MutableStateFlow<SnackMsg?>(null)
     val state: StateFlow<SnackMsg?> = _state.asStateFlow()
+
+    @Synchronized
     fun show(text: String, action: String? = null, millis: Long = if (action != null) 6000 else 4000, onAction: (() -> Unit)? = null) {
-        _state.value = SnackMsg(text, action, onAction, millis)
+        q.value = SnackQueue.push(q.value, SnackMsg(text, action, onAction, millis))
+        _state.value = q.value.current
     }
+
+    @Synchronized
     fun hide(id: Long) {
-        if (_state.value?.id == id) _state.value = null
+        q.value = SnackQueue.pop(q.value, id)
+        _state.value = q.value.current
     }
 }
 
@@ -768,6 +842,7 @@ object Snack {
 @Composable
 fun SnackHost(bottom: Dp, modifier: Modifier = Modifier) {
     val p = pal()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val msg by Snack.state.collectAsStateLifecycleFree()
     var shown by remember { mutableStateOf<SnackMsg?>(null) }
     val prog = remember { mutableFloatStateOf(0f) }
@@ -775,18 +850,60 @@ fun SnackHost(bottom: Dp, modifier: Modifier = Modifier) {
         val m = msg
         if (m == null) {
             val from = prog.floatValue
-            if (from > 0f) frameProgress(Motion.SNACK_OUT) { prog.floatValue = from * (1f - it) }
+            if (from > 0f) motionProgress(Motion.SNACK_OUT) { prog.floatValue = from * (1f - it) }
             shown = null
             return@LaunchedEffect
         }
         shown = m
         val from = prog.floatValue
-        frameProgress(Motion.SNACK_IN) { prog.floatValue = from + (1f - from) * easeOutCubic(it) }
-        delay(m.millis)
+        motionProgress(Motion.SNACK_IN) { prog.floatValue = from + (1f - from) * easeOutCubic(it) }
+        // (round2) 시스템 접근성 '조치를 취할 시간' 설정을 따른다(되돌리기가 있으면 컨트롤 포함)
+        delay(recommendedTimeout(ctx, m.millis, m.action != null))
         Snack.hide(m.id)
     }
     val m = shown ?: return
     val view = LocalView.current
+    val big = LocalBigText.current
+    val actionColor = if (p.paper.luminance() > 0.5f) lerp(p.accent, Color.White, 0.55f) else lerp(p.accent, Color.Black, 0.55f)
+    val actionButton: @Composable () -> Unit = {
+        if (m.action != null) {
+            Text(
+                m.action, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = actionColor,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) {
+                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        m.onAction?.invoke()
+                        Snack.hide(m.id)
+                    }
+                    .defaultMinSize(minHeight = 48.dp)
+                    .padding(horizontal = Space.m, vertical = 14.dp),
+            )
+        }
+    }
+    if (big) {
+        // (round2) 큰 글자: 문장을 한 줄 전체로 쓰고 동작은 아랫줄 오른쪽에(‘기록했어 / 요’로 끊기지 않게)
+        Column(
+            modifier
+                .navigationBarsPadding()
+                .padding(start = ScreenPad, end = ScreenPad, bottom = bottom)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val v = prog.floatValue
+                    alpha = v; translationY = (1f - v) * 16.dp.toPx()
+                }
+                .clip(RoundedCornerShape(Look.cardRadius(look()).coerceAtLeast(8.dp)))
+                .background(lerp(p.ink, p.paper, 0.06f))
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .padding(start = Space.l, end = Space.xs, top = Space.s, bottom = Space.xs),
+        ) {
+            Text(m.text, style = MaterialTheme.typography.bodyLarge, color = p.paper, modifier = Modifier.padding(top = Space.s, end = Space.m))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { actionButton() }
+        }
+        return
+    }
     Row(
         modifier
             .navigationBarsPadding()
@@ -808,23 +925,20 @@ fun SnackHost(bottom: Dp, modifier: Modifier = Modifier) {
             modifier = Modifier.weight(1f).padding(vertical = Space.m),
         )
         if (m.action != null) {
-            Text(
-                m.action, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (p.paper.luminance() > 0.5f) lerp(p.accent, Color.White, 0.55f) else lerp(p.accent, Color.Black, 0.55f),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button) {
-                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                        m.onAction?.invoke()
-                        Snack.hide(m.id)
-                    }
-                    .defaultMinSize(minHeight = 48.dp)
-                    .padding(horizontal = Space.m, vertical = 14.dp),
-            )
+            actionButton()
         } else {
             Spacer(Modifier.width(Space.m))
         }
     }
+}
+
+/** 접근성 설정의 권장 표시 시간(안드로이드 10+). 설정이 없으면 원래 시간 그대로. */
+private fun recommendedTimeout(ctx: android.content.Context, millis: Long, controls: Boolean): Long {
+    if (android.os.Build.VERSION.SDK_INT < 29) return millis
+    val am = ctx.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager ?: return millis
+    val flags = android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or
+        (if (controls) android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS else 0)
+    return am.getRecommendedTimeoutMillis(millis.toInt(), flags).toLong().coerceAtLeast(millis)
 }
 
 /** StateFlow → State (생명주기 의존 없이; 전역 스낵바용) */

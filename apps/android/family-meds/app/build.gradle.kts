@@ -26,6 +26,7 @@ android {
         versionCode = 9
         versionName = "0.9"
         buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -70,4 +71,11 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+
+    // (round2) 화면 동작 테스트: 약 이름을 눌러도 기록되지 않고 '먹었음' 버튼만 기록하는지 (./gradlew connectedDebugAndroidTest)
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

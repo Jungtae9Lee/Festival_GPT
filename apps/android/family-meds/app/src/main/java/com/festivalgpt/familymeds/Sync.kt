@@ -237,6 +237,22 @@ object InviteCode {
         return c.takeIf { it.length == LENGTH && it.all { ch -> ch in ALPHABET } }
     }
 
+    /** (round2) 코드 입력 칸: 대문자로 바꾸고 코드에 없는 글자는 받지 않는다. [rejected]는 빼 버린 글자(안내용). */
+    data class Clean(val code: String, val rejected: String)
+
+    fun cleanInput(raw: String): Clean {
+        val up = raw.uppercase().filter { !it.isWhitespace() && it != '-' }
+        val ok = up.filter { it in ALPHABET }
+        return Clean(ok.take(LENGTH), up.filter { it !in ALPHABET }.toSet().joinToString(""))
+    }
+
+    /** 빼 버린 글자가 있을 때 칸 아래 안내 */
+    fun rejectedHint(rejected: String): String? = when {
+        rejected.isEmpty() -> null
+        rejected.all { it in "01ILO" } -> "초대 코드에는 헷갈리는 0·1·I·L·O를 쓰지 않아요. 비슷한 글자를 다시 확인해 주세요."
+        else -> "초대 코드는 숫자 2~9와 영문 대문자로만 되어 있어요."
+    }
+
     /** 화면용: "ABC 123" */
     fun pretty(code: String): String = if (code.length == LENGTH) code.substring(0, 3) + " " + code.substring(3) else code
 }

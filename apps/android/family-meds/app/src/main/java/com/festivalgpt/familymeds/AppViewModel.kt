@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -17,10 +19,22 @@ import java.util.UUID
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx get() = getApplication<Application>()
 
+    /** (round2) 저장소를 읽다 실패(입출력 오류) — 빈 화면·끝없는 로딩 대신 '다시 읽기' */
+    private val _readError = MutableStateFlow(false)
+    val readError: StateFlow<Boolean> = _readError.asStateFlow()
+    private val reload = MutableStateFlow(0)
+
     /** null = 아직 저장소를 읽는 중 */
-    val data: StateFlow<AppData?> = Repo.store(app).data
-        .map<AppData, AppData?> { it }
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val data: StateFlow<AppData?> = reload
+        .flatMapLatest {
+            Repo.store(app).data
+                .map<AppData, AppData?> { _readError.value = false; it }
+                .catch { e -> android.util.Log.w("FamilyMeds", "저장소 읽기 실패", e); _readError.value = true; emit(null) }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun retryRead() { reload.value++ }
 
     private val _today = MutableStateFlow(LocalDate.now())
     val today: StateFlow<LocalDate> = _today.asStateFlow()
@@ -50,6 +64,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val cloudAvailable: Boolean get() = Cloud.available
     val cloudStatus: StateFlow<Cloud.Status> = Cloud.status
     val cloudError: StateFlow<String?> = Cloud.error
+    val cloudPending: StateFlow<Boolean> = Cloud.pending
+    val cloudFailed: StateFlow<List<Cloud.Failed>> = Cloud.failed
+
+    fun retryFailed() = Cloud.retryFailed()
+    fun dismissFailed() = Cloud.dismissFailed()
+
+    // ---------- (round2) 참여 전 기록 보관·되살리기 ----------
+
+    private val _backups = MutableStateFlow<List<LocalBackups.Entry>>(emptyList())
+    val backups: StateFlow<List<LocalBackups.Entry>> = _backups.asStateFlow()
+
+    fun refreshBackups() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _backups.value = Backups.list(ctx) }
+    }
+
+    // 보관한 기록 목록은 위 속성이 만들어진 뒤에 읽는다(초기화 순서)
+    init { refreshBackups() }
+
+    fun restoreBackup(e: LocalBackups.Entry) {
+        viewModelScope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Backups.restore(ctx, e.name) }
+            Snack.show(if (ok) "${LocalBackups.whenLabel(e.at)}에 보관한 기록을 되살렸어요" else "기록을 되살리지 못했어요")
+            refreshBackups()
+        }
+    }
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -67,7 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 block()
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                onError("인터넷 연결을 확인해 주세요. 가족 공유를 시작할 때는 연결이 필요해요.")
+                onError("인터넷 연결을 확인하고 다시 해 주세요. 가족 공유는 연결이 필요해요.")
             } catch (e: Exception) {
                 android.util.Log.w("FamilyCloud", "cloud job", e)
                 onError(cloudErrorMessage(e))
@@ -77,27 +116,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * (v0.3) Firebase 콘솔 설정이 덜 된 경우를 알아볼 수 있는 문구로 바꾼다.
-     * 실제 프로젝트에서 본 오류: 익명 로그인 전 Authentication 미시작 → CONFIGURATION_NOT_FOUND.
-     */
-    private fun cloudErrorMessage(e: Exception): String {
-        val m = generateSequence<Throwable>(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
-        return when {
-            "CONFIGURATION_NOT_FOUND" in m || "ADMIN_ONLY_OPERATION" in m || "OPERATION_NOT_ALLOWED" in m || "restricted to administrators" in m ->
-                "가족 공유 준비가 덜 됐어요: Firebase 콘솔에서 Authentication → 익명 로그인을 사용 설정해 주세요."
-            "does not exist" in m || "has not been used" in m || "is disabled" in m ->
-                "가족 공유 준비가 덜 됐어요: Firebase 콘솔에서 Firestore 데이터베이스를 만들어 주세요."
-            "insufficient permissions" in m ->
-                "가족 공유 준비가 덜 됐어요: Firestore 보안 규칙(firestore.rules)을 게시해 주세요."
-            else -> "잠시 뒤 다시 해 주세요 (${e.javaClass.simpleName})"
-        }
-    }
+    private fun cloudErrorMessage(e: Exception): String = friendlyCloudError(e)
 
     /** 가족 만들기: 기기 데이터를 Firestore로 옮기고 첫 초대 코드를 만든다. */
     fun createFamily(name: String, meId: String?, onError: (String) -> Unit, onDone: (Cloud.Invite) -> Unit) =
         cloudJob(onError) {
-            val fid = Cloud.createFamily(ctx, name, meId)
+            // (round2) 가족은 만들어졌는데 초대 코드만 실패했으면 다시 누를 때 가족을 또 만들지 않고 코드만 다시 만든다
+            val fid = Repo.current(ctx).family?.familyId ?: Cloud.createFamily(ctx, name, meId)
             onDone(Cloud.createInvite(fid))
         }
 
@@ -108,7 +133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun joinFamily(code: String, onError: (String) -> Unit, onDone: () -> Unit) = cloudJob(onError) {
         val r = Cloud.join(ctx, code)
-        if (r == Cloud.JoinResult.JOINED) onDone() else onError(r.message)
+        if (r == Cloud.JoinResult.JOINED) { refreshBackups(); onDone() } else onError(r.message)
     }
 
     fun setMe(id: String?) {
@@ -139,7 +164,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun undoMark(key: String, at: Long) = update { Schedule.undoMark(it, key, at) }
+    /** (round2) 그사이 가족이 시간을 고치거나 지웠으면 되돌리지 않고 그 사실을 알린다 */
+    private fun undoMark(key: String, at: Long) {
+        viewModelScope.launch {
+            val now = Repo.current(ctx)
+            if (now.intakes[key] != at) Snack.show(UndoText.alreadyChanged(now.intakes[key]))
+            else Repo.update(ctx) { Schedule.undoMark(it, key, at) }
+        }
+    }
 
     /** (v0.4) 시간 수정: 같은 기록의 복약 시각만 바꾼다. 가족 공유 중이면 그 문서의 at만 고쳐 다른 휴대폰에 바로 보인다. */
     fun setTakenAt(dose: Dose, at: Long) {
@@ -152,7 +184,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = dose.takenAt ?: return
         val by = dose.takenBy
         update { Schedule.unmark(it, dose.key) }
-        Snack.show("${dose.med.name} 기록을 취소했어요", "되돌리기") { update { Schedule.restore(it, dose.key, at, by) } }
+        Snack.show("${dose.med.name} 기록을 취소했어요", "되돌리기") {
+            viewModelScope.launch {
+                val now = Repo.current(ctx)
+                if (now.intakes[dose.key] != null) Snack.show("이미 가족이 다시 기록했어요")
+                else Repo.update(ctx) { Schedule.restore(it, dose.key, at, by) }
+            }
+        }
     }
 
     fun saveMember(m: Member) = update { d ->
@@ -188,7 +226,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** (v0.8) 약 이름 칩 숨기기·되살리기. 등록된 약에는 영향 없음. */
     fun hideName(name: String) {
         setSettings { NameChips.hide(it, name) }
-        Snack.show("'$name'${josaEulReul(name)} 빠른 선택에서 뺐어요", "되돌리기") { restoreName(name) }
+        Snack.show("'$name'${josaEulReul(name)} 빠른 선택에서 숨겼어요", "되돌리기") { restoreName(name) }
     }
     fun restoreName(name: String) = setSettings { NameChips.restore(it, name) }
     fun restorePresetNames() = setSettings { NameChips.restorePresets(it) }
@@ -217,6 +255,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
+        /**
+         * (round2) 사용자에게는 할 수 있는 행동만 말한다. Firebase 콘솔·보안 규칙 같은 개발자용 원인은 로그로
+         * (v0.3에서 실제로 본 원인: 익명 로그인 미사용 → CONFIGURATION_NOT_FOUND 등).
+         */
+        fun friendlyCloudError(e: Throwable): String {
+            val m = generateSequence(e) { it.cause }.mapNotNull { it.message }.joinToString(" ")
+            val setup = listOf("CONFIGURATION_NOT_FOUND", "ADMIN_ONLY_OPERATION", "OPERATION_NOT_ALLOWED", "restricted to administrators",
+                "does not exist", "has not been used", "is disabled", "insufficient permissions")
+            return when {
+                setup.any { it in m } -> {
+                    android.util.Log.w("FamilyCloud", "가족 공유 서버 설정 문제(Firebase 콘솔 확인): $m")
+                    "지금은 가족 공유를 쓸 수 없어요. 이 휴대폰 기록은 그대로 있어요. 잠시 뒤 다시 해 주세요."
+                }
+                "UNAVAILABLE" in m || "network" in m.lowercase() || "Unable to resolve host" in m ->
+                    "인터넷 연결을 확인하고 다시 해 주세요."
+                else -> {
+                    android.util.Log.w("FamilyCloud", "cloud error: $m")
+                    "잠시 뒤 다시 해 주세요."
+                }
+            }
+        }
+
         /** 다 챙긴 순간이면 그 사실을, 아니면 무엇을 기록했는지 */
         fun markMessage(before: AppData, after: AppData, dose: Dose, date: LocalDate): String {
             val all = Schedule.progress(after, date)
@@ -273,4 +333,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return withMeds.copy(intakes = intakes)
         }
     }
+}
+
+/** (round2) 되돌리기를 할 수 없을 때의 안내 */
+object UndoText {
+    fun alreadyChanged(nowAt: Long?): String = if (nowAt == null) "이미 가족이 지운 기록이에요" else "이미 가족이 고친 기록이에요"
 }

@@ -3,6 +3,7 @@ package com.festivalgpt.familymeds
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -76,7 +77,18 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                     ) {
                         val d = data
-                        if (d == null) TodaySkeleton() else App(vm, d)
+                        val readError by vm.readError.collectAsStateWithLifecycle()
+                        when {
+                            d != null -> App(vm, d)
+                            readError -> Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
+                                EmptyState(
+                                    AppIcons.Info, "기록을 읽지 못했어요",
+                                    "휴대폰 저장 공간에 문제가 있을 수 있어요. 기록은 지우지 않았어요.",
+                                    action = "다시 읽기", onAction = { vm.retryRead() },
+                                )
+                            }
+                            else -> TodaySkeleton()
+                        }
                     }
                 }
             }
@@ -85,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ReduceMotion.refresh(this)
         vm.refreshToday()
         vm.rescheduleNow()
     }
@@ -113,6 +126,14 @@ fun App(vm: AppViewModel, data: AppData) {
 
     // 가족 공유 알림(동기화 오류·다른 휴대폰에서 바뀜 등)은 앱 스낵바로
     LaunchedEffect(Unit) { Cloud.notices.collect { Snack.show(it) } }
+    LaunchedEffect(Unit) {
+        StoreHealth.recovered.collect { r ->
+            if (r) {
+                Snack.show("저장된 기록 파일을 읽지 못해 새로 시작했어요. 읽지 못한 파일은 휴대폰 안에 따로 보관했어요.", millis = 10_000)
+                StoreHealth.recovered.value = false
+            }
+        }
+    }
 
     val r = route
     val welcome = data.members.isEmpty() && data.family == null && tab == Tab.TODAY
@@ -146,11 +167,12 @@ fun App(vm: AppViewModel, data: AppData) {
                 )
             }
             r == "share:start" -> {
-                BackHandler { route = null }
+                // (round2) 시스템 뒤로 가기도 화면 위 뒤로 가기와 같게: 처리 중에는 막는다
+                BackHandler { if (!vm.busy.value) route = null }
                 StartFamilyScreen(vm, data, onBack = { route = null }, onDone = { inv -> route = null; tab = Tab.FAMILY; invite = inv })
             }
             r == "share:join" -> {
-                BackHandler { route = null }
+                BackHandler { if (!vm.busy.value) route = null }
                 JoinFamilyScreen(vm, data, onBack = { route = null }, onJoined = {
                     route = null; tab = Tab.TODAY; memberPage = null
                     Snack.show("가족과 함께 보기 시작했어요")
@@ -198,7 +220,7 @@ fun App(vm: AppViewModel, data: AppData) {
                                 onOpenFamily = { tab = Tab.FAMILY; memberPage = null },
                                 onPickWho = { askWho = true },
                             )
-                            Tab.HISTORY -> HistoryScreen(vm, data)
+                            Tab.HISTORY -> HistoryScreen(vm, data, onAddMeds = { tab = Tab.FAMILY; memberPage = null })
                             Tab.FAMILY -> FamilyScreen(
                                 vm, data,
                                 onOpenMember = { memberPage = it },
@@ -240,7 +262,7 @@ private fun ScreenEnter(key: String, content: @Composable () -> Unit) {
     var first by remember { mutableStateOf(true) }
     LaunchedEffect(key) {
         if (first) { first = false; return@LaunchedEffect }
-        frameProgress(220) { prog.floatValue = easeOutCubic(it) }
+        motionProgress(220) { prog.floatValue = easeOutCubic(it) }
     }
     Box(
         Modifier

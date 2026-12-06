@@ -32,6 +32,7 @@ object Codec {
             o.put("family", JSONObject().apply {
                 put("id", f.familyId); put("name", f.name)
                 if (f.meId != null) put("me", f.meId)
+                put("syncedAt", f.syncedAt ?: -1L)
             })
         }
         o.put("settings", JSONObject().apply {
@@ -94,7 +95,11 @@ object Codec {
         o.optJSONObject("checkedBy")?.let { c -> c.keys().forEach { k -> if (k in intakes) checkedBy[k] = c.optString(k) } }
         val family = o.optJSONObject("family")?.let { f ->
             f.optString("id").takeIf { it.isNotBlank() }?.let { id ->
-                FamilyLink(id, if (f.has("me")) f.getString("me") else null, f.optString("name"))
+                FamilyLink(
+                    id, if (f.has("me")) f.getString("me") else null, f.optString("name"),
+                    // 키가 없으면 이전 버전 데이터 = 이미 받은 적 있음(0), -1은 아직 못 받음(null)
+                    syncedAt = if (f.has("syncedAt")) f.optLong("syncedAt", 0L).takeIf { it >= 0 } else 0L,
+                )
             }
         }
         return AppData(members, meds, intakes, checkedBy, settings, family)

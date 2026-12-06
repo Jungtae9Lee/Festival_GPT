@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +41,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.style.TextAlign
@@ -50,7 +54,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-fun HistoryScreen(vm: AppViewModel, data: AppData) {
+fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
     val today by vm.today.collectAsState()
     val p = pal()
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -73,6 +77,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                 EmptyState(
                     AppIcons.Calendar, "아직 기록이 없어요",
                     "가족과 약을 등록하고 '먹었음'을 누르면 여기에 날마다 쌓여요.",
+                    action = "약 등록하러 가기", onAction = onAddMeds,
                 )
             }
             return@TabPage
@@ -142,14 +147,14 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
                 ) {
                     val canPrev = month > earliest
                     val canNext = month < thisMonth
-                    IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, tint = if (canPrev) p.ink else p.line)
+                    IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, enabled = canPrev)
                     Text(
                         "${month.year}년 ${month.monthValue}월",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
-                    IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, tint = if (canNext) p.ink else p.line)
+                    IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, enabled = canNext)
                 }
                 MonthGrid(month, today, progress, LocalDate.ofEpochDay(selected)) { selected = it.toEpochDay() }
                 Row(
@@ -162,7 +167,11 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             }
         }
         item(key = "day") {
-            DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter, today)
+            val firstDay = earliest.atDay(1)
+            DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter, today, firstDay) { d ->
+                selected = d.toEpochDay()
+                monthIndex = d.year * 12L + d.monthValue - 1
+            }
             Spacer(Modifier.height(Space.xxxl))
         }
     }
@@ -200,28 +209,34 @@ private fun DayMark(rate: Float, modifier: Modifier) {
 private fun MonthGrid(month: YearMonth, today: LocalDate, progress: Map<LocalDate, Progress>, selected: LocalDate, onPick: (LocalDate) -> Unit) {
     val p = pal()
     val heads = listOf("일", "월", "화", "수", "목", "금", "토")
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        Row {
-            heads.forEach { h ->
-                Text(
-                    h, style = MaterialTheme.typography.labelMedium, color = p.ink3,
-                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                )
+    // (round2) 날짜 한 칸 = 누르는 영역 전체(안쪽 여백으로 줄이지 않음), 높이 48dp 이상.
+    // 폭이 모자라면(360dp 기기) 바깥 여백을 0으로 해 칸을 최대한 넓힌다. 그래도 좁으면 아래 상세의 '이전 날/다음 날'로 옮겨 다닐 수 있다.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val side = if (maxWidth - 24.dp >= 48.dp * 7) 12.dp else 0.dp
+        val cellH = maxOf((maxWidth - side * 2) / 7, 48.dp)
+        Column(Modifier.padding(horizontal = side)) {
+            Row(Modifier.clearAndSetSemantics {}) {
+                heads.forEach { h ->
+                    Text(
+                        h, style = MaterialTheme.typography.labelMedium, color = p.ink3,
+                        textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                }
             }
-        }
-        Spacer(Modifier.height(6.dp))
-        val first = month.atDay(1)
-        val lead = if (first.dayOfWeek == DayOfWeek.SUNDAY) 0 else first.dayOfWeek.value
-        val cells = lead + month.lengthOfMonth()
-        val rows = (cells + 6) / 7
-        for (r in 0 until rows) {
-            Row {
-                for (col in 0 until 7) {
-                    val idx = r * 7 + col - lead + 1
-                    Box(Modifier.weight(1f).aspectRatio(1f), contentAlignment = Alignment.Center) {
-                        if (idx in 1..month.lengthOfMonth()) {
-                            val d = month.atDay(idx)
-                            DayCell(d, progress[d], d == today, d == selected, d.isAfter(today)) { onPick(d) }
+            Spacer(Modifier.height(6.dp))
+            val first = month.atDay(1)
+            val lead = if (first.dayOfWeek == DayOfWeek.SUNDAY) 0 else first.dayOfWeek.value
+            val cells = lead + month.lengthOfMonth()
+            val rows = (cells + 6) / 7
+            for (r in 0 until rows) {
+                Row {
+                    for (col in 0 until 7) {
+                        val idx = r * 7 + col - lead + 1
+                        Box(Modifier.weight(1f).height(cellH), contentAlignment = Alignment.Center) {
+                            if (idx in 1..month.lengthOfMonth()) {
+                                val d = month.atDay(idx)
+                                DayCell(d, progress[d], d == today, d == selected, d.isAfter(today)) { onPick(d) }
+                            }
                         }
                     }
                 }
@@ -230,60 +245,87 @@ private fun MonthGrid(month: YearMonth, today: LocalDate, progress: Map<LocalDat
     }
 }
 
+/** (round2) 날짜 칸 낭독: "12월 6일 일요일, 오늘, 선택됨, 5개 중 2개 먹음" */
+fun dayCellLabel(d: LocalDate, pr: Progress?, isToday: Boolean, isSelected: Boolean, future: Boolean): String {
+    val parts = mutableListOf(dateTitle(d))
+    if (isToday) parts += "오늘"
+    if (isSelected) parts += "선택됨"
+    parts += when {
+        future -> "아직 오지 않은 날"
+        pr == null || pr.total == 0 -> "챙길 것 없음"
+        else -> "${pr.total}개 중 ${pr.taken}개 먹음"
+    }
+    return parts.joinToString(", ")
+}
+
 @Composable
 private fun DayCell(d: LocalDate, pr: Progress?, isToday: Boolean, isSelected: Boolean, future: Boolean, onClick: () -> Unit) {
     val p = pal()
     val rate = pr?.takeIf { it.total > 0 }?.rate
-    val desc = when {
-        future -> "${d.dayOfMonth}일"
-        rate == null -> "${d.dayOfMonth}일, 챙길 것 없음"
-        else -> "${d.dayOfMonth}일, ${pr.taken}/${pr.total}"
-    }
+    val desc = dayCellLabel(d, pr, isToday, isSelected, future)
+    // 누르는 영역은 칸 전체(사각), 원·테두리는 그 안쪽에 그린다
     Box(
         Modifier
-            .padding(3.dp)
             .fillMaxSize()
-            .clip(CircleShape)
-            .then(if (isSelected) Modifier.border(2.dp, p.ink, CircleShape) else Modifier)
             .clickable(enabled = !future, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = desc },
+            .clearAndSetSemantics {
+                contentDescription = desc
+                if (!future) onClick(label = "이 날 기록 보기") { onClick(); true } else disabled()
+            },
         contentAlignment = Alignment.Center,
     ) {
-        if (rate != null) DayMark(rate, Modifier.fillMaxSize().padding(5.dp))
-        Text(
-            "${d.dayOfMonth}",
-            style = if (isToday) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-            color = when {
-                future -> p.ink4
-                rate != null && rate >= 1f -> p.onAccent
-                rate == null -> p.ink3
-                else -> p.ink
-            },
-        )
-        if (isToday) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 2.dp)
-                    .size(4.dp)
-                    .clip(CircleShape)
-                    .background(p.ink)
+        Box(
+            Modifier
+                .padding(3.dp)
+                .fillMaxSize()
+                .clip(CircleShape)
+                .then(if (isSelected) Modifier.border(2.dp, p.ink, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (rate != null) DayMark(rate, Modifier.fillMaxSize().padding(5.dp))
+            Text(
+                "${d.dayOfMonth}",
+                style = if (isToday) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                color = when {
+                    future -> p.ink4
+                    rate != null && rate >= 1f -> p.onAccent
+                    rate == null -> p.ink3
+                    else -> p.ink
+                },
             )
+            if (isToday) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(p.ink)
+                )
+            }
         }
     }
 }
 
 /** 고른 날의 상세. 지난 날도 깜빡한 체크를 고칠 수 있다. */
 @Composable
-private fun DayDetail(vm: AppViewModel, data: AppData, date: LocalDate, filter: String?, today: LocalDate) {
+private fun DayDetail(
+    vm: AppViewModel, data: AppData, date: LocalDate, filter: String?, today: LocalDate,
+    firstDay: LocalDate, onPick: (LocalDate) -> Unit,
+) {
     val p = pal()
     val doses = Schedule.dosesOn(data, date, filter)
     Column(Modifier.padding(top = Space.xxl)) {
-        Row(Modifier.padding(horizontal = ScreenPad), verticalAlignment = Alignment.CenterVertically) {
-            Text(dateTitle(date), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-            if (doses.isNotEmpty()) {
-                Text("${doses.count { it.taken }}/${doses.size}", style = MaterialTheme.typography.titleMedium, color = p.ink2)
+        // (round2) 날짜 칸이 좁은 화면에서도 48dp 버튼으로 하루씩 옮겨 다닐 수 있게
+        Row(Modifier.padding(start = ScreenPad, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(dateTitle(date), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                if (doses.isNotEmpty()) {
+                    Text("${doses.size}개 중 ${doses.count { it.taken }}개 먹음", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+                }
             }
+            IconAction(AppIcons.ChevronLeft, "이전 날", { onPick(date.minusDays(1)) }, enabled = date.isAfter(firstDay))
+            IconAction(AppIcons.ChevronRight, "다음 날", { onPick(date.plusDays(1)) }, enabled = date.isBefore(today))
         }
         if (doses.isEmpty()) {
             Text(

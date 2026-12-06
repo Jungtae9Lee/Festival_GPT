@@ -71,6 +71,8 @@ data class Palette(
     /** 완료 글자·아이콘 / 면 */
     val done: Color = accentText,
     val doneFill: Color = accentSoft2,
+    /** (round2) 위험 버튼 면 위 글자. 다크의 밝은 빨강 위에는 흰 글자가 2.7:1이라 어두운 글자 */
+    val onDanger: Color = Color.White,
     /** 경고 글자 / 면 */
     val warning: Color = danger,
     val warningFill: Color = paper2,
@@ -148,6 +150,7 @@ val DarkPalette = Palette(
     accentSoft = Color(0xFF132A1E),
     accentSoft2 = Color(0xFF173A28),
     danger = Color(0xFFFF7070),
+    onDanger = Color(0xFF151B18),
     face = Color(0xFFF2F3F5),
     members = MembersDark,
     membersBg = MembersDark.map { lerp(DarkPaper, it, 0.42f) },
@@ -288,6 +291,14 @@ private fun style(font: AppFont, family: FontFamily, size: Int, line: Float, wei
     fontWeight = weight,
     letterSpacing = tracking.em,
     lineHeightStyle = if (font == AppFont.NANUM_GOTHIC || font == AppFont.JUA) LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None) else null,
+    // (round2) 한글을 글자 단위가 아니라 어절 단위로 줄바꿈("기록했어 / 요" 방지). 안드로이드 13 이상에서 적용.
+    lineBreak = androidx.compose.ui.text.style.LineBreak(
+        strategy = androidx.compose.ui.text.style.LineBreak.Strategy.HighQuality,
+        strictness = androidx.compose.ui.text.style.LineBreak.Strictness.Strict,
+        wordBreak = androidx.compose.ui.text.style.LineBreak.WordBreak.Phrase,
+    ),
+    // 어절 줄바꿈은 글자의 언어가 한국어일 때만 동작한다 — 휴대폰 언어가 영어여도 앱 글자는 한국어로
+    localeList = androidx.compose.ui.text.intl.LocaleList("ko-KR"),
 )
 
 /**

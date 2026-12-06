@@ -56,6 +56,9 @@ object AppIcons {
     val Key = line("key", "M8 16a4 4 0 1 1 3.6-5.7H20v3h-2v2.2h-3v-2.2h-3.4A4 4 0 0 1 8 16zM7 12h.01", 1.8f)
     val Logout = line("logout", "M10 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H10M15 8l4 4-4 4M19 12H9.5")
     val Tag = line("tag", "M4 12.2V5.5A1.5 1.5 0 0 1 5.5 4h6.7l8 8-8.2 8.2zM8.5 8.5h.01", 1.8f)
+    // round2
+    val Cloud = line("cloud", "M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z")
+    val Restore = line("restore", "M4 12a8 8 0 1 0 2.6-5.9M4 4.5v4h4M12 8v4.5l3 1.8")
     val Wifi = line("wifi_off", "M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 4.2-2.4M19 12.9a10 10 0 0 0-3-1.9M2 9.3a14.5 14.5 0 0 1 4.2-2.6M22 9.3A14.5 14.5 0 0 0 11 5.6M12 20h.01")
 
     /**

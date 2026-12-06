@@ -1,5 +1,6 @@
 package com.festivalgpt.familymeds
 
+import androidx.compose.foundation.selection.selectable
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -292,7 +294,8 @@ fun AppTextField(
                                     drawRect(edge, Offset(0f, size.height - w), Size(size.width, w))
                                 }
                                 strong -> Modifier.border(1.5.dp, edge, shape)
-                                else -> Modifier
+                                // (round2) 둥근 카드도 입력칸 경계를 outline 1dp로(다크에서 채운 면만으로는 칸이 안 보임, 인접 면 대비 3:1 이상)
+                                else -> Modifier.border(1.dp, p.outline, shape)
                             }
                         )
                         .padding(start = Space.l, end = if (clearable) Space.xs else Space.l),
@@ -311,7 +314,7 @@ fun AppTextField(
                         val show = value.isNotEmpty() && focused
                         Box(
                             Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .alpha(if (show) 1f else 0f)
                                 .clip(CircleShape)
                                 .then(if (show) Modifier.clickable(role = Role.Button, onClickLabel = "지우기") { onValueChange("") } else Modifier)
@@ -360,16 +363,17 @@ fun SectionGap(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color? = null) {
+fun IconAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: Color? = null, enabled: Boolean = true) {
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            // (round2) 끝에 닿은 이전/다음은 회색만이 아니라 실제로 비활성(TalkBack '사용 중지됨')
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = tint ?: pal().ink, modifier = Modifier.size(24.dp))
+        Icon(icon, null, tint = if (!enabled) pal().line else tint ?: pal().ink, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -443,7 +447,7 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) = ListHeader(text,
 
 /** 선택 칩(모서리 10). 선택되면 옅은 초록 면 + 초록 테두리·글자, 아니면 회색 면. [color]를 주면 그 색 점을 앞에 찍는다(가족 고르기). */
 @Composable
-fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color? = null, single: Boolean = false) {
     val p = pal()
     val s = look()
     val shape = Look.chipShape(s)
@@ -453,8 +457,11 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             .clip(shape)
             .background(if (selected) p.accentSoft else if (s == AppStyle.OUTLINED) p.surface else p.paper2)
             .border(1.dp, if (selected) p.accent else if (s == AppStyle.OUTLINED) p.rule else Color.Transparent, shape)
-            .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected }
+            // (round2) 여러 개 고르기는 체크(toggleable), 하나만 고르기는 라디오(selectable)로 읽힌다
+            .then(
+                if (single) Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                else Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -471,7 +478,10 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
  * X는 따로 48dp 높이의 누름 영역이라 큰 글자에서도 잘못 누르기 어렵다. 모양·색은 [Chip]과 같은 스타일 토큰을 쓴다.
  */
 @Composable
-fun RemovableChip(text: String, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+fun RemovableChip(
+    text: String, selected: Boolean, onClick: (() -> Unit)?, onRemove: () -> Unit, modifier: Modifier = Modifier,
+    removeLabel: String = "$text 목록에서 빼기",
+) {
     val p = pal()
     val s = look()
     val shape = Look.chipShape(s)
@@ -486,19 +496,20 @@ fun RemovableChip(text: String, selected: Boolean, onClick: () -> Unit, onRemove
         Box(
             Modifier
                 .defaultMinSize(minHeight = 48.dp)
-                .clickable(role = Role.Checkbox, onClick = onClick)
-                .semantics { this.selected = selected }
+                // (round2) 누를 수 없는 본문(직접 정한 시각)은 체크 상자로 읽히지 않게 그냥 글
+                .then(if (onClick != null) Modifier.toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() }) else Modifier)
                 .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) p.onSelected else p.ink2)
         }
+        // (round2) X는 48×48dp를 따로 차지하고 본문과 4dp 띄운다
+        Spacer(Modifier.width(4.dp))
         Box(
             Modifier
-                .defaultMinSize(minWidth = 36.dp, minHeight = 48.dp)
+                .size(48.dp)
                 .clickable(role = Role.Button, onClick = onRemove)
-                .semantics { contentDescription = "$text 목록에서 빼기" }
-                .padding(end = 8.dp),
+                .semantics { contentDescription = removeLabel },
             contentAlignment = Alignment.Center,
         ) {
             Icon(AppIcons.Close, null, tint = if (selected) p.onSelected else p.ink3, modifier = Modifier.size(16.dp))
@@ -576,7 +587,7 @@ fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, sub: String? = null, confirm: String = "저장", onPick: (Int) -> Unit) {
-    val state = rememberTimePickerState(initialMinute / 60, initialMinute % 60, is24Hour = false)
+    val state = rememberTimePickerState(initialMinute / 60, initialMinute % 60, is24Hour = is24h())
     AppBottomSheet(
         onDismiss = onDismiss, title = title, sub = sub,
         actions = { sheet ->
@@ -597,9 +608,28 @@ fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, sub
 @Composable
 fun AppTimePicker(state: androidx.compose.material3.TimePickerState) {
     val p = pal()
-    TimePicker(
-        state = state,
-        colors = TimePickerDefaults.colors(
+    // (round2) 다이얼이 어려우면 숫자로 바로 입력. 기기가 24시간제면 24시간, 아니면 오전/오후.
+    var typing by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Segmented(listOf("시계로 고르기", "숫자로 입력"), if (typing) 1 else 0, { typing = it == 1 })
+        Spacer(Modifier.height(Space.l))
+        if (typing) {
+            androidx.compose.material3.TimeInput(state = state)
+        } else {
+            TimePicker(state = state, colors = appTimeColors())
+        }
+    }
+}
+
+/** 기기 설정의 24시간제 */
+@Composable
+fun is24h(): Boolean = android.text.format.DateFormat.is24HourFormat(androidx.compose.ui.platform.LocalContext.current)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun appTimeColors(): androidx.compose.material3.TimePickerColors {
+    val p = pal()
+    return TimePickerDefaults.colors(
             clockDialColor = p.paper2,
             selectorColor = p.accent,
             clockDialSelectedContentColor = p.onAccent,
@@ -609,8 +639,7 @@ fun AppTimePicker(state: androidx.compose.material3.TimePickerState) {
             periodSelectorSelectedContainerColor = p.accentSoft,
             periodSelectorSelectedContentColor = p.onSelected,
             periodSelectorBorderColor = p.outline,
-        ),
-    )
+        )
 }
 
 /** 확인 대화상자 (v0.9: [AppDialog]). 되돌릴 수 없는 동작에만. */

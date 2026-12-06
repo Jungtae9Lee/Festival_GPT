@@ -166,7 +166,14 @@ data class FamilyLink(
     /** 이 휴대폰 주인이 가족 중 누구인지(구성원 id). 아직 안 골랐으면 null. */
     val meId: String? = null,
     val name: String = "",
-)
+    /**
+     * (v0.9 round2) 마지막으로 서버에서 가족 기록을 모두 받아 맞춘 시각(ms). null = 참여 뒤 아직 한 번도 못 받음
+     * → 화면은 빈 상태 대신 '가족 기록을 불러오는 중'. 0 = 받은 적은 있지만 시각 모름(이전 버전에서 넘어옴).
+     */
+    val syncedAt: Long? = 0L,
+) {
+    val loaded: Boolean get() = syncedAt != null
+}
 
 /** 특정 날의 복용 한 번 */
 data class Dose(
@@ -314,6 +321,18 @@ fun formatClock(minute: Int): String {
     val h12 = when (val x = h % 12) { 0 -> 12; else -> x }
     return "$ampm $h12:${m.toString().padStart(2, '0')}"
 }
+
+/** (round2) 시각 이름: 때는 "아침 오전 8:00"처럼 오전/오후를 지우지 않는다(저녁을 오전 8시로 잘못 바꿔도 알아보게) */
+fun timeLabel(t: DoseTime, s: Settings): String =
+    t.slot?.let { "${it.label} ${formatClock(s.slotMinute(it))}" } ?: formatClock(t.minute)
+
+/** (round2) 약 등록 버튼 위 요약: "매일 · 아침 오전 8:00, 저녁 오후 7:00 · 1알" */
+fun medSummary(times: List<DoseTime>, days: Int, amount: String, s: Settings): String =
+    listOf(
+        daysLabel(days),
+        times.sortedBy { it.minuteOf(s) }.joinToString(", ") { timeLabel(it, s) },
+        amount.trim(),
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
 
 private val DAY_NAMES = listOf("월", "화", "수", "목", "금", "토", "일")
 

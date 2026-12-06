@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,42 +52,118 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
-fun statusLabel(s: Cloud.Status): String = when (s) {
-    Cloud.Status.LOCAL -> "이 휴대폰에서만 써요"
-    Cloud.Status.CONNECTING -> "가족과 연결하는 중이에요"
-    Cloud.Status.LIVE -> "가족과 실시간으로 함께 보고 있어요"
-    Cloud.Status.OFFLINE -> "인터넷이 끊겼어요 · 연결되면 맞춰져요"
-    Cloud.Status.ERROR -> "연결에 문제가 있어요"
+/** (round2) 가족 공유 상태의 사실들 → [SyncView.Facts] */
+@Composable
+fun rememberSyncFacts(vm: AppViewModel, data: AppData): SyncView.Facts {
+    val status by vm.cloudStatus.collectAsStateWithLifecycle()
+    val pending by vm.cloudPending.collectAsStateWithLifecycle()
+    val failed by vm.cloudFailed.collectAsStateWithLifecycle()
+    val err by vm.cloudError.collectAsStateWithLifecycle()
+    val fid = data.family?.familyId
+    return SyncView.Facts(
+        status = status,
+        loaded = data.family?.loaded ?: true,
+        pending = pending,
+        failed = failed.filter { it.fid == fid }.map { it.label },
+        lastServerAt = data.family?.syncedAt ?: 0L,
+        error = err,
+    )
 }
 
-/** 연결 상태 (오늘 화면 위, 가족 화면): 점 + 글. 오프라인·문제일 때는 면을 깔아 눈에 띄게 */
+/**
+ * 연결 상태 (오늘 화면 위, 가족 화면). v0.9 round2: 받는 중 / 보내는 중 / 이 휴대폰에만 저장됨 / 보내지 못함을 구분하고
+ * 마지막으로 가족과 맞춘 시각, 못 보낸 변경이 있으면 그 자리에 '다시 보내기'.
+ */
 @Composable
-fun SyncStatusLine(vm: AppViewModel, modifier: Modifier = Modifier) {
+fun SyncStatusLine(vm: AppViewModel, data: AppData, modifier: Modifier = Modifier) {
     val p = pal()
-    val status by vm.cloudStatus.collectAsStateWithLifecycle()
-    val color = when (status) {
-        Cloud.Status.LIVE -> p.accent
-        Cloud.Status.ERROR -> p.danger
-        else -> p.ink3
+    val facts = rememberSyncFacts(vm, data)
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) { delay(30_000); value = System.currentTimeMillis() }
     }
-    val alert = status == Cloud.Status.OFFLINE || status == Cloud.Status.ERROR
-    Row(
+    val line = SyncView.describe(facts, now) ?: return
+    val boxed = line.tone == SyncView.Tone.WARN || line.tone == SyncView.Tone.DANGER || line.detail != null
+    val fill = when (line.tone) {
+        SyncView.Tone.DANGER -> p.warningFill
+        SyncView.Tone.WARN -> p.paper2
+        else -> Color.Transparent
+    }
+    Column(
         modifier
+            .fillMaxWidth()
             .then(
-                if (alert) Modifier.clip(RoundedCornerShape(50)).background(if (status == Cloud.Status.ERROR) p.warningFill else p.paper2)
-                    .padding(horizontal = Space.m, vertical = 6.dp)
+                if (boxed && fill != Color.Transparent) Modifier.clip(RoundedCornerShape(12.dp)).background(fill)
+                    .padding(horizontal = Space.m, vertical = Space.s)
                 else Modifier
             )
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (status == Cloud.Status.OFFLINE) {
-            Icon(AppIcons.Wifi, null, tint = p.ink2, modifier = Modifier.size(16.dp))
-        } else {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Row(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalAlignment = Alignment.Top,
+        ) {
+            Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+                when {
+                    facts.status == Cloud.Status.OFFLINE -> Icon(AppIcons.Wifi, null, tint = p.ink2, modifier = Modifier.size(16.dp))
+                    line.tone == SyncView.Tone.QUIET && !facts.loaded -> SpinnerDot(p.ink3)
+                    else -> Box(
+                        Modifier.size(8.dp).clip(CircleShape).background(
+                            when (line.tone) {
+                                SyncView.Tone.OK -> p.accent
+                                SyncView.Tone.DANGER -> p.danger
+                                else -> p.ink3
+                            }
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.width(Space.s))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    line.text, style = MaterialTheme.typography.labelLarge,
+                    color = if (line.tone == SyncView.Tone.DANGER) p.danger else p.ink2,
+                )
+                line.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = p.ink3) }
+            }
         }
-        Spacer(Modifier.width(Space.s))
-        Text(statusLabel(status), style = MaterialTheme.typography.labelMedium, color = if (status == Cloud.Status.ERROR) p.danger else p.ink2)
+        if (line.action == SyncView.Action.RETRY) {
+            Row(Modifier.padding(top = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                SmallButton("다시 보내기", { vm.retryFailed() }, a11y = "보내지 못한 변경 다시 보내기")
+                TextAction("닫기", { vm.dismissFailed() }, color = p.ink2)
+            }
+        }
+    }
+}
+
+/** 처음 받는 중 표시용 작은 점(숨쉬기). 모션 줄이기면 멈춘 점 */
+@Composable
+private fun SpinnerDot(color: Color) {
+    val a = if (ReduceMotion.on) 1f else rememberPulse()
+    Box(Modifier.size(8.dp).graphicsLayer { alpha = 0.35f + 0.65f * a }.clip(CircleShape).background(color))
+}
+
+/** (round2) 가족 공유에 참여한 뒤 서버에서 가족 기록을 처음 받기 전: 빈 상태 대신 이것 */
+@Composable
+fun FamilyLoading(vm: AppViewModel, data: AppData) {
+    val p = pal()
+    val facts = rememberSyncFacts(vm, data)
+    val offline = facts.status == Cloud.Status.OFFLINE || facts.status == Cloud.Status.ERROR
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPad, vertical = Space.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (offline) IconBadge(AppIcons.Wifi, 56.dp)
+        else Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) { SpinnerDot(p.accent) }
+        Spacer(Modifier.height(Space.m))
+        Text(
+            if (offline) "인터넷에 연결되면 가족 기록을 불러와요" else "가족 기록을 불러오는 중이에요",
+            style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Spacer(Modifier.height(Space.xs))
+        Text(
+            "불러오기 전에는 가족의 약과 기록이 비어 보일 수 있어요.",
+            style = MaterialTheme.typography.bodyMedium, color = p.ink3, textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -140,11 +217,12 @@ fun FamilyShareCard(
                     )
                 }
             }
+            BackupRestoreRow(vm, data, pad)
         } else {
             Column(Modifier.padding(horizontal = pad).padding(top = Space.l)) {
                 Text(fam.name.ifBlank { "우리 가족" }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(Space.xs))
-                SyncStatusLine(vm)
+                SyncStatusLine(vm, data)
                 if (err != null) {
                     Text(err!!, style = MaterialTheme.typography.bodySmall, color = p.danger, modifier = Modifier.padding(top = Space.xs))
                 }
@@ -164,6 +242,52 @@ fun FamilyShareCard(
                 kind = BtnKind.WEAK, size = BtnSize.M, loading = busy, icon = AppIcons.Key,
             )
         }
+    }
+}
+
+/**
+ * (round2) 보관한 기록 되살리기: 초대 코드로 참여하기 전 이 휴대폰 기록. 공유를 끈 상태에서만 보인다.
+ * 줄 → 보관본 목록 시트(언제·가족 N명·약 N개·기록 N건) → 확인 → 되살림(지금 기록도 먼저 보관).
+ */
+@Composable
+private fun BackupRestoreRow(vm: AppViewModel, data: AppData, pad: androidx.compose.ui.unit.Dp) {
+    val backups by vm.backups.collectAsStateWithLifecycle()
+    LaunchedEffect(data.family) { vm.refreshBackups() }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var pick by remember { mutableStateOf<LocalBackups.Entry?>(null) }
+    if (backups.isEmpty() || !LocalBackups.canRestore(data)) return
+    RowDivider(pad)
+    ListRow(
+        "보관한 기록 ${backups.size}개",
+        sub = "가족에 참여하기 전 이 휴대폰 기록을 되살릴 수 있어요",
+        leading = { IconBadge(AppIcons.Restore) },
+        trailing = { Chevron() },
+        onClick = { open = true }, onClickLabel = "보관한 기록 보기", hPad = pad,
+    )
+    if (open) {
+        AppBottomSheet(
+            onDismiss = { open = false }, title = "보관한 기록",
+            sub = "고른 기록으로 이 휴대폰을 되돌려요. 지금 기록도 따로 보관해 둬서 다시 바꿀 수 있어요.",
+        ) { sheet ->
+            backups.forEach { e ->
+                ListRow(
+                    "${LocalBackups.whenLabel(e.at)} · ${e.kind.label}",
+                    sub = e.counts.label(),
+                    leading = { IconBadge(AppIcons.Restore, 40.dp) },
+                    trailing = { RowValue("되살리기", color = pal().accentText) },
+                    onClick = { sheet.close { pick = e } }, onClickLabel = "이 기록 되살리기", hPad = Space.xxl,
+                )
+            }
+            Spacer(Modifier.height(Space.m))
+        }
+    }
+    pick?.let { e ->
+        AppDialog(
+            "이 기록으로 되돌릴까요?",
+            "${LocalBackups.whenLabel(e.at)}에 보관한 기록(${e.counts.label()})으로 바뀌어요. " +
+                if (LocalBackups.worthKeeping(data)) "지금 기록(${DataCounts.of(data).label()})은 '되살리기 전 기록'으로 보관돼요." else "",
+            "되살리기", onDismiss = { pick = null }, onConfirm = { pick = null; vm.restoreBackup(e) },
+        )
     }
 }
 
@@ -200,9 +324,10 @@ fun StartFamilyScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit, onDon
                 Spacer(Modifier.height(Space.s))
                 Text("가족 휴대폰과\n함께 챙겨요", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(Space.l))
-                Point(AppIcons.Lock, "초대 코드를 받은 가족만 볼 수 있어요", "이 휴대폰의 가족·약·기록을 Google Firebase로 옮겨요. 로그인 정보는 받지 않아요.")
-                Point(AppIcons.Key, "코드를 보내 가족을 불러요", "시작하면 바로 초대 코드가 나와요. 한 시간 동안 쓸 수 있어요.")
-                Point(AppIcons.Check, "누가 먹었는지 함께 봐요", "다른 가족이 체크하면 내 휴대폰에도 바로 보여요.")
+                // (round2) 저장 위치·열람 범위·코드 전달 범위를 실제 동작대로 (StorageNotice와 같은 내용)
+                Point(AppIcons.Cloud, "기록이 가족 공유 서버로 올라가요", "가족·약·지난 복약 기록 모두 Google Firebase에 저장되고, 참여한 휴대폰은 모두 보고 고칠 수 있어요.")
+                Point(AppIcons.Key, "코드를 가진 사람은 누구나 들어올 수 있어요", "시작하면 초대 코드가 나와요. 한 시간 동안 쓸 수 있으니 가족에게만 보내 주세요.")
+                Point(AppIcons.Lock, "공유를 꺼도 서버 기록은 가족에게 남아요", "공유 끄기는 이 휴대폰의 연결만 끊어요. 로그인 정보는 받지 않아요.")
                 Spacer(Modifier.height(Space.xl))
                 AppTextField(
                     value = name, onValueChange = { name = it }, label = "가족 이름", maxLength = 30,
@@ -222,7 +347,8 @@ fun StartFamilyScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit, onDon
             }
             Spacer(Modifier.height(Space.xxl))
         }
-        BottomCta(hint = if (me == null) "이 휴대폰 주인을 고르면 시작할 수 있어요" else null) {
+        // (round2) 버튼 바로 위: 무엇이 올라가고 누가 보는지
+        BottomCta(hint = if (me == null) "이 휴대폰 주인을 고르면 시작할 수 있어요" else StorageNotice.startDisclosure(data)) {
             AppButton(
                 "가족 공유 시작하기",
                 { error = null; vm.createFamily(name.trim().ifBlank { "우리 가족" }, me, { error = it }) { inv -> onDone(inv) } },
@@ -233,8 +359,9 @@ fun StartFamilyScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit, onDon
 }
 
 /**
- * 초대 코드로 참여 (v0.9: 대화상자 → 전체 화면). 6칸 코드 입력, 화면이 열리면 키보드가 바로 뜨고,
- * 6자리를 다 넣으면 자동으로 확인한다. 틀리면 칸이 빨개지고 이유를 알려 준다.
+ * 초대 코드로 참여. v0.9 round2: 6자리를 채워도 바로 참여하지 않고 '참여하기'를 눌러야 한다.
+ * 이 휴대폰에 기록이 있으면 무엇이 바뀌는지 버튼 위에 알리고 한 번 더 묻는다(기록은 보관 → 공유를 끄면 되살리기).
+ * 확인하는 동안에는 칸을 잠그고 '초대 코드를 확인하는 중이에요'를 읽어 준다.
  */
 @Composable
 fun JoinFamilyScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit, onJoined: () -> Unit) {
@@ -242,56 +369,80 @@ fun JoinFamilyScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit, onJoin
     val busy by vm.busy.collectAsStateWithLifecycle()
     var code by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var hint by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
     val valid = InviteCode.normalize(code) != null
-    val join = {
+    val warning = LocalBackups.joinWarning(data)
+    val doJoin = {
         if (valid && !busy) {
             error = null
             vm.joinFamily(code, { error = it }) { onJoined() }
         }
     }
+    val join = { if (valid && !busy) { if (warning != null) confirm = true else doJoin() } }
     Column(Modifier.fillMaxSize().imePadding()) {
         SubTopBar("초대 코드로 참여", { if (!busy) onBack() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = ScreenPad)) {
             Spacer(Modifier.height(Space.s))
             Text("가족에게 받은\n초대 코드를 넣어 주세요", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(Space.s))
-            Text("영어와 숫자 6자리예요. 대소문자는 상관없어요.", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
+            Text("숫자와 영문 6자리예요. 소문자로 적어도 돼요.", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
             Spacer(Modifier.height(Space.xxl))
-            CodeInput(code, { v ->
-                code = v; error = null
-                if (InviteCode.normalize(v) != null && !busy) { vm.joinFamily(v, { error = it }) { onJoined() } }
-            }, error = error != null, onDone = join)
-            error?.let {
+            CodeInput(code, { raw ->
+                val c = InviteCode.cleanInput(raw)
+                code = c.code; error = null; hint = InviteCode.rejectedHint(c.rejected)
+            }, error = error != null, enabled = !busy, onDone = join)
+            val below = when {
+                busy -> "초대 코드를 확인하는 중이에요"
+                error != null -> error
+                hint != null -> hint
+                else -> null
+            }
+            below?.let {
                 Text(
-                    it, style = MaterialTheme.typography.bodyMedium, color = p.danger,
-                    modifier = Modifier.padding(top = Space.m).semantics { error(it); liveRegion = LiveRegionMode.Polite },
+                    it, style = MaterialTheme.typography.bodyMedium,
+                    color = if (busy) p.ink2 else if (error != null) p.danger else p.ink2,
+                    modifier = Modifier.padding(top = Space.m).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        if (error != null && !busy) error(it)
+                    },
                 )
             }
-            if (data.members.isNotEmpty()) {
+            if (warning != null) {
                 Spacer(Modifier.height(Space.xl))
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Look.cardRadius(look()))).background(p.paper2).padding(Space.l),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Look.cardRadius(look()))).background(p.warningFill).padding(Space.l)
+                        .semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Icon(AppIcons.Info, null, tint = p.ink3, modifier = Modifier.size(20.dp))
+                    Icon(AppIcons.Info, null, tint = p.warning, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(Space.m))
-                    Text(
-                        "참여하면 이 휴대폰에는 가족 기록이 보여요. 지금 기록은 휴대폰 안에 따로 남겨 둬요.",
-                        style = MaterialTheme.typography.bodyMedium, color = p.ink2,
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("내 기록은 여기서 더 이상 볼 수 없어요", style = MaterialTheme.typography.titleSmall, color = p.ink)
+                        Spacer(Modifier.height(Space.xs))
+                        Text(warning, style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+                    }
                 }
             }
             Spacer(Modifier.height(Space.xxl))
         }
-        BottomCta {
+        BottomCta(hint = if (!valid && !busy) "6자리를 모두 넣으면 참여할 수 있어요" else null) {
             AppButton("참여하기", join, Modifier.weight(1f), enabled = valid, loading = busy)
         }
+    }
+    if (confirm) {
+        AppDialog(
+            "가족 기록으로 바꿀까요?",
+            "이 휴대폰의 기록(${DataCounts.of(data).label()})은 화면에서 사라지고 가족 기록이 보여요. " +
+                "지금 기록은 이 휴대폰 안에 보관돼요. 공유를 끄면 가족 화면의 '보관한 기록'에서 되살릴 수 있어요.",
+            "참여하기", onDismiss = { confirm = false }, onConfirm = { confirm = false; doJoin() },
+        )
     }
 }
 
 /** 6칸 코드 입력: 보이지 않는 입력창 하나 + 칸 6개. 지금 칸은 초록 테두리, 오류면 빨강. */
 @Composable
-fun CodeInput(value: String, onChange: (String) -> Unit, error: Boolean, onDone: () -> Unit) {
+fun CodeInput(value: String, onChange: (String) -> Unit, error: Boolean, onDone: () -> Unit, enabled: Boolean = true) {
     val p = pal()
     val fr = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -301,9 +452,19 @@ fun CodeInput(value: String, onChange: (String) -> Unit, error: Boolean, onDone:
         runCatching { fr.requestFocus() }
         keyboard?.show()
     }
+    // (round2) 칸이 실제로 가진 글자를 늘 정리된 코드로 맞춘다(빼 버린 글자가 입력기 쪽에 남아 다음 글자를 먹지 않게)
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     BasicTextField(
-        value = TextFieldValue(value, TextRange(value.length)),
-        onValueChange = { v -> onChange(v.text.uppercase().filter { it.isLetterOrDigit() }.take(InviteCode.LENGTH)) },
+        value = field,
+        onValueChange = { v ->
+            if (enabled) {
+                val clean = InviteCode.cleanInput(v.text).code
+                field = TextFieldValue(clean, TextRange(clean.length))
+                onChange(v.text)
+            }
+        },
+        readOnly = !enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { onDone() }),

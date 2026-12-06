@@ -10,6 +10,14 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -218,36 +226,72 @@ fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
     val p = pal()
     val bmp = remember(data, date) { renderShareCard(ctx, data, date) }
     val text = remember(data, date) { shareText(data, date) }
+    val big = LocalBigText.current
+    // (round2) 미리보기: 이미지(보낼 모양 그대로) / 글(큰 글자·TalkBack으로 읽기). 큰 글자면 글로 먼저.
+    var asText by rememberSaveable { mutableStateOf(big) }
     AppBottomSheet(
         onDismiss = onDismiss, title = "오늘 현황 보내기", sub = "카카오톡 같은 메신저로 가족에게 보낼 수 있어요.",
         actions = { sheet ->
-            if (LocalBigText.current) {
+            if (big) {
                 // 큰 글자: 버튼을 위아래로 (글자가 꺾이지 않게), 주 버튼이 위
                 Column(Modifier.padding(horizontal = Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     AppButton("이미지로 보내기", { sheet.close { shareImage(ctx, bmp) } }, Modifier.fillMaxWidth())
                     AppButton("글로 보내기", { sheet.close { shareTextOnly(ctx, text) } }, Modifier.fillMaxWidth(), kind = BtnKind.WEAK)
+                    AppButton("닫기", { sheet.close() }, Modifier.fillMaxWidth(), kind = BtnKind.SECONDARY)
                 }
-            } else SheetActions {
-                AppButton("글로 보내기", { sheet.close { shareTextOnly(ctx, text) } }, Modifier.weight(1f), kind = BtnKind.WEAK)
-                AppButton("이미지로 보내기", { sheet.close { shareImage(ctx, bmp) } }, Modifier.weight(1f))
+            } else {
+                SheetActions {
+                    AppButton("글로 보내기", { sheet.close { shareTextOnly(ctx, text) } }, Modifier.weight(1f), kind = BtnKind.WEAK)
+                    AppButton("이미지로 보내기", { sheet.close { shareImage(ctx, bmp) } }, Modifier.weight(1f))
+                }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextAction("닫기", { sheet.close() }, color = p.ink2)
+                }
             }
         },
     ) {
-        Column(
+        Segmented(
+            listOf("이미지 미리보기", "글로 미리보기"), if (asText) 1 else 0, { asText = it == 1 },
+            Modifier.padding(horizontal = Space.xxl),
+        )
+        Spacer(Modifier.height(Space.m))
+        val scroll = rememberScrollState()
+        val shape = RoundedCornerShape(Look.inputRadius(look()).coerceAtLeast(8.dp))
+        Box(
             Modifier
                 .padding(horizontal = Space.xxl)
                 .fillMaxWidth()
                 .heightIn(max = 360.dp)
-                .clip(RoundedCornerShape(Look.inputRadius(look()).coerceAtLeast(8.dp)))
-                .background(p.paper3)
-                .verticalScroll(rememberScrollState())
+                .clip(shape)
+                // (round2) 내보낼 이미지의 범위가 시트 면과 구분되게 1dp 경계
+                .border(1.dp, p.rule, shape)
+                .background(if (asText) p.surface else p.paper3)
         ) {
-            Image(
-                bmp.asImageBitmap(), "오늘 현황 카드 미리보기",
-                modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
+            Column(Modifier.verticalScroll(scroll)) {
+                if (asText) {
+                    Text(text, style = MaterialTheme.typography.bodyLarge, color = p.ink, modifier = Modifier.padding(Space.l))
+                } else {
+                    Image(
+                        bmp.asImageBitmap(), "보낼 이미지 미리보기. 내용: $text",
+                        modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
+                    )
+                }
+            }
+            // 아래에 더 있으면 옅은 띠로 이어짐을 보여 준다
+            if (scroll.value < scroll.maxValue) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, p.ink.copy(alpha = 0.12f))))
+                )
+            }
+        }
+        if (scroll.maxValue > 0) {
+            Text(
+                if (scroll.value < scroll.maxValue) "미리보기를 위로 밀면 나머지가 보여요" else "미리보기 끝이에요",
+                style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                modifier = Modifier.padding(horizontal = Space.xxl, vertical = Space.xs),
             )
         }
-
     }
 }
 

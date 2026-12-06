@@ -1,5 +1,7 @@
 package com.festivalgpt.familymeds
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -174,7 +176,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, onOpen: (String) -> Unit) {
                 ListRow(
                     "약 이름 빠른 선택",
                     leading = { IconBadge(AppIcons.Tag, 40.dp, bg = p.paper2, tint = p.ink2) },
-                    trailing = { RowValue(if (hidden > 0) "뺀 이름 ${hidden}개" else "") },
+                    trailing = { RowValue(if (hidden > 0) "숨긴 이름 ${hidden}개" else "") },
                     onClick = { onOpen("names") }, hPad = rowPad,
                 )
                 RowDivider(rowPad)
@@ -257,6 +259,7 @@ fun StyleScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NameListScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
     val p = pal()
@@ -271,21 +274,33 @@ fun NameListScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
             style = MaterialTheme.typography.bodyLarge, color = p.ink3,
             modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
         )
-        if (custom.isNotEmpty()) {
-            ListHeader("직접 추가한 이름")
+        // (round2) 숨기기(X)는 약 추가 화면이 아니라 여기서: 빠른 선택에 지금 나오는 이름
+        val shown = NameChips.visible(data)
+        ListHeader("빠른 선택에 나오는 이름 ${shown.size}개")
+        if (shown.isEmpty()) {
+            Text("모두 숨겼어요. 아래에서 되살릴 수 있어요.", style = MaterialTheme.typography.bodyLarge, color = p.ink3, modifier = Modifier.padding(horizontal = ScreenPad))
+        } else {
+            FlowRow(
+                Modifier.padding(horizontal = ScreenPad),
+                horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                shown.forEach { n ->
+                    RemovableChip(n, false, null, { vm.hideName(n) }, removeLabel = "$n 빠른 선택에서 숨기기")
+                }
+            }
             Text(
-                custom.joinToString(", "),
-                style = MaterialTheme.typography.bodyLarge, color = p.ink2,
-                modifier = Modifier.padding(horizontal = ScreenPad),
+                "X를 누르면 숨겨요. ${if (custom.isNotEmpty()) "직접 적어 저장한 이름: ${custom.joinToString(", ")}" else ""}",
+                style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
             )
         }
-        ListHeader("뺀 이름", trailing = {
+        ListHeader("빠른 선택에서 숨긴 이름", trailing = {
             if (hidden.any { it in NameChips.PRESETS }) {
                 TextAction("기본 목록 되돌리기", { vm.restorePresetNames(); Snack.show("기본 이름을 되살렸어요") }, color = p.accentText)
             }
         })
         if (hidden.isEmpty()) {
-            EmptyState(AppIcons.Tag, "뺀 이름이 없어요", "약 추가 화면에서 이름 옆 X를 누르면 여기로 옮겨져요.")
+            EmptyState(AppIcons.Tag, "숨긴 이름이 없어요", "위 목록에서 이름 옆 X를 누르면 여기로 옮겨져요.")
         } else {
             StyleCard(inner = false) {
                 hidden.forEachIndexed { i, n ->
@@ -318,14 +333,11 @@ fun AboutScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
             Text(ctx.getString(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text("버전 ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
         }
-        ListHeader("내 정보는 어디에 있나요")
-        AboutBlock(
-            AppIcons.Lock,
-            if (data.family != null)
-                "가족 공유 중이에요. 가족·약·복약 기록은 Google Firebase(Cloud Firestore)에 저장되고, 초대 코드로 들어온 가족 휴대폰만 읽고 쓸 수 있어요. 로그인 정보는 받지 않아요(익명 로그인). 광고에 쓰지 않아요."
-            else
-                "모든 기록은 이 휴대폰 안에만 저장돼요. 서버로 보내거나 광고에 쓰지 않아요. 앱을 지우면 기록도 함께 지워져요.",
-        )
+        // (round2) 두 경우를 모두 실제 동작대로 보여 주고 지금 어느 쪽인지 표시한다 (StorageNotice)
+        ListHeader("내 기록은 어디에 저장되나요")
+        StorageBlock(StorageNotice.local, AppIcons.Lock, current = data.family == null)
+        if (vm.cloudAvailable || data.family != null) StorageBlock(StorageNotice.family, AppIcons.Cloud, current = data.family != null)
+        Spacer(Modifier.height(Space.s))
         AboutBlock(
             AppIcons.Info,
             "이 앱은 복약 기록과 알림을 돕는 도구예요. 약은 처방받은 대로 드세요.",
@@ -345,6 +357,33 @@ fun AboutScreen(vm: AppViewModel, data: AppData, onBack: () -> Unit) {
                         "아이콘: Google Material Symbols (Apache License 2.0)",
                     style = MaterialTheme.typography.bodyMedium, color = p.ink2,
                 )
+            }
+        }
+    }
+}
+
+/** 저장 위치 안내 한 덩어리: 제목(+ '지금 이 휴대폰' 표시) + 줄마다 점 */
+@Composable
+private fun StorageBlock(b: StorageNotice.Block, icon: androidx.compose.ui.graphics.vector.ImageVector, current: Boolean) {
+    val p = pal()
+    Column(Modifier.fillMaxWidth().padding(horizontal = ScreenPad, vertical = Space.s).semantics(mergeDescendants = true) {}) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = if (current) p.accentText else p.ink3, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(Space.m))
+            Text(b.title, style = MaterialTheme.typography.titleSmall, color = p.ink, modifier = Modifier.weight(1f, fill = false))
+            if (current) {
+                Spacer(Modifier.width(Space.s))
+                Text(
+                    "지금 이 휴대폰", style = MaterialTheme.typography.labelMedium, color = p.onSelected,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(p.accentSoft).padding(horizontal = Space.s, vertical = 2.dp),
+                )
+            }
+        }
+        b.lines.forEach { line ->
+            Row(Modifier.padding(start = 32.dp, top = Space.xs)) {
+                Text("·", style = MaterialTheme.typography.bodyLarge, color = p.ink3)
+                Spacer(Modifier.width(Space.s))
+                Text(line, style = MaterialTheme.typography.bodyLarge, color = p.ink2, modifier = Modifier.weight(1f))
             }
         }
     }

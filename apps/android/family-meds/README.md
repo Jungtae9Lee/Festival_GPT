@@ -103,11 +103,23 @@ joinAttempts/{uid}           code, count, at   (초대 코드 시도 제한)
 cd apps/android/family-meds
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 단위 테스트 43개
+./gradlew testDebugUnitTest      # 단위 테스트 84개
+./gradlew connectedDebugAndroidTest   # 기기 화면 테스트(DoseRowTest, 에뮬레이터·기기 필요)
 ./gradlew assembleDebug -PfirebaseEmulatorHost=10.0.2.2   # Firebase 에뮬레이터에 붙는 디버그 빌드(개발용)
 cd rules-test && npm install && npm test                  # 보안 규칙 테스트 21개 (Firebase 에뮬레이터, Java 21+)
 ./gradlew assembleRelease        # R8 축소 빌드 (서명 전)
 ```
+
+## v0.9 round2 — 디자인 리뷰 지적(P1 4 · P2 10 · P3 5) 처리 (2026-12-06)
+
+리뷰어 round1(CHANGES) 지적별 처리 결과·보류 이유: **[docs/design-review-v0.9.md §5](docs/design-review-v0.9.md)**. 데이터 관련 판단은 `DataSafety.kt`의 순수 함수로 모으고 테스트로 막음.
+
+- **저장 안내**: 앱 정보에 '이 휴대폰에서만 쓸 때 / 가족과 함께 볼 때'를 실제 동작대로, 공유 시작 버튼 위에 올라갈 가족·약·기록 수와 '코드를 가진 사람은 누구나 참여'.
+- **초대 코드 참여**: 6자리 자동 참여 없앰, 기존 기록이 있으면 경고 + 확인. 참여 전 기록을 `files/backups/`에 시각별로 보관(덮어쓰지 않음), 공유를 끄면 가족 화면 '보관한 기록'에서 되살리기.
+- **복약 오기록 방지**: 약 줄을 눌러도 기록되지 않고 '먹었음' 버튼(이름·사람·예정 시각을 읽어 줌)만 기록.
+- **가족 공유 상태**: 처음 받기 전 '가족 기록을 불러오는 중', 오프라인 저장은 '아직 가족에게 보내지 못했어요', 마지막으로 맞춘 시각, 거절된 쓰기는 '보내지 못한 변경 N건 · 다시 보내기'. 서버에서 받기 전 빈 캐시로 덮지 않음.
+- 달력 48dp·전체 낭독, 약 등록 순서(이름 → 먹는 때 → 요일)·요약, 오전/오후 표시, 시간 숫자 입력, 되돌리기 묶기·접근성 표시 시간, 코드 입력 정리·잠금, 다크 위험 버튼 대비, 모션 줄이기(시스템 배율 0), 공유 '글로 미리보기', 48dp 컨트롤·선택 의미, 탭 머리 여백, 빈 화면 다음 행동, 저장소 읽기 실패 화면. 한글 어절 줄바꿈(글자 로캘 ko-KR).
+- 확인: 단위 테스트 84개, 기기 화면 테스트 2개, Firebase 에뮬레이터 스위트로 참여·오프라인·되살리기 흐름. 스크린샷 `/tmp/family-meds-v09/round2/`.
 
 ## v0.9 — 디자인·UX를 실제 출시 앱 수준으로 (2026-12-06)
 

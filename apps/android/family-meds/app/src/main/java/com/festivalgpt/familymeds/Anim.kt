@@ -26,6 +26,32 @@ object AnimConfig {
     const val REMOTE_MS = 1600L
 }
 
+/**
+ * (v0.9 round2) 휴대폰 '애니메이션 삭제'(애니메이터 배율 0) 설정. 켜져 있으면 **큰 움직임**(화면·시트 미끄러짐,
+ * 튀는 크기 변화, 퍼지는 알갱이, 줄 빛남)은 바로 끝 상태로 보여 준다.
+ * 주인 요청(배율 0에서도 기록 연출이 보일 것)에 따라 체크가 차오르는 짧은 색 변화는 그대로 둔다.
+ */
+object ReduceMotion {
+    @Volatile
+    var on: Boolean = false
+        private set
+
+    fun refresh(ctx: android.content.Context) {
+        on = runCatching {
+            android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+
+    /** 테스트용 */
+    internal fun set(v: Boolean) { on = v }
+}
+
+/** 큰 움직임 연출: 모션 줄이기면 바로 끝(1) */
+suspend fun motionProgress(durationMs: Long, onFrame: (Float) -> Unit) {
+    if (ReduceMotion.on) { onFrame(1f); return }
+    frameProgress(durationMs, onFrame)
+}
+
 /** 다른 가족 체크 연출: 빠르게 밝아졌다가(앞 18%) 천천히 사라진다. 0~1 → 밝기 0~1 */
 fun remoteGlow(t: Float): Float =
     if (t < 0.18f) easeOutCubic(t / 0.18f) else 1f - easeInOutCubic((t - 0.18f) / 0.82f)
