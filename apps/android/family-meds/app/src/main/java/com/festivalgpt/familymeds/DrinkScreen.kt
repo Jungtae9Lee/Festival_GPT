@@ -140,12 +140,15 @@ internal fun DrinkHistory(vm: AppViewModel, members: List<Member>, drinks: List<
                     var editing by rememberSaveable { mutableStateOf(false) }
                     val member = members.firstOrNull { it.id == drink.memberId }?.name ?: "가족"
                     val label = "$member · ${if (drink.isWater) Drink.WATER else drink.type} · ${historyTimeLabel(historyTime(drink.at), LocalDate.ofEpochDay(drink.day))}"
-                    Column(Modifier.fillMaxWidth().padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                        Text(label, style = MaterialTheme.typography.titleMedium)
-                        AppButton("시간 수정", { editing = true }, Modifier.fillMaxWidth(),
-                            kind = BtnKind.SECONDARY, a11y = "$label 시간 수정")
-                        AppButton("기록 취소", { vm.removeDrink(drink) }, Modifier.fillMaxWidth(),
-                            kind = BtnKind.SECONDARY, a11y = "$label 기록 취소")
+                    // (v0.9.8) 한 줄: 왼쪽 '로운 · 물 · 오후 9:06', 오른쪽 작은 '수정' '취소'(누르는 곳 48dp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = Space.m, end = Space.xs, top = Space.xs, bottom = Space.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        RecordAction("수정", pal().ink, { editing = true }, a11y = "$label 시간 수정")
+                        RecordAction("취소", pal().ink2, { vm.removeDrink(drink) }, a11y = "$label 기록 취소")
                     }
                     if (editing) {
                         val time = historyTime(drink.at)

@@ -91,7 +91,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
             item(key = "empty") {
                 EmptyState(
                     AppIcons.Calendar, "아직 기록이 없어요",
-                    "가족과 약을 등록하고 '먹었음'을 누르면 여기에 날마다 쌓여요.",
+                    "가족과 약을 등록하고 '먹자'를 누르면 여기에 날마다 쌓여요.",
                     action = "약 등록하러 가기", onAction = onAddMeds,
                 )
             }
@@ -359,7 +359,7 @@ private fun DayDetail(
         }
         if (date.isBefore(today) && doses.any { !it.taken }) {
             Text(
-                "지난 복약은 '먹었음'을 누르고 실제로 먹은 시각을 골라 기록할 수 있어요.",
+                "지난 복약은 '먹자'를 누르고 실제로 먹은 시각을 골라 기록할 수 있어요.",
                 style = MaterialTheme.typography.bodySmall, color = p.ink3,
                 modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.xs),
             )

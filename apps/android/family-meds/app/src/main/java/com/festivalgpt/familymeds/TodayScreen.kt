@@ -534,7 +534,7 @@ fun DoseRow(
     val g = glow.floatValue
     val glowAlpha = if (g in 0f..1f) remoteGlow(g) else 0f
     val big = LocalBigText.current
-    val action = if (showMember) "먹었음으로 기록" else "먹자, 복약 기록"
+    val action = "먹자, 복약 기록"
     val markLabel = "${dose.member.name} ${dose.med.name} ${plannedLabel(dose)}, $action"
     val texts: @Composable ColumnScope.() -> Unit = {
         Text(dose.med.name, style = MaterialTheme.typography.titleMedium, color = p.ink)
@@ -584,19 +584,19 @@ fun DoseRow(
         } else if (big) {
             // 큰 글자: 글은 줄 전체 폭으로, 버튼·기록 정보는 그 아래로
             Column(Modifier.weight(1f).padding(vertical = Space.m)) {
-                Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹음" else "아직 안 먹음" }, content = texts)
+                Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음" }, content = texts)
                 Spacer(Modifier.height(Space.s))
-                MarkButton(dose.taken, onClick = if (dose.taken) null else mark, a11y = markLabel, alignStart = true)
+                MarkButton(dose.taken, onClick = if (dose.taken) null else mark, a11y = markLabel, alignStart = true, labeled = true)
                 taken()
             }
         } else {
             Column(Modifier.weight(1f).padding(vertical = Space.m)) {
-                Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹음" else "아직 안 먹음" }, content = texts)
+                Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음" }, content = texts)
                 taken()
             }
             Spacer(Modifier.width(Space.m))
             Box(Modifier.align(if (dose.taken) Alignment.Top else Alignment.CenterVertically).padding(top = if (dose.taken) Space.m else 0.dp)) {
-                MarkButton(dose.taken, onClick = if (dose.taken) null else mark, compact = showMember, a11y = markLabel)
+                MarkButton(dose.taken, onClick = if (dose.taken) null else mark, compact = showMember, a11y = markLabel, labeled = true)
             }
         }
     }
