@@ -120,12 +120,13 @@ class TimeEntry internal constructor(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun rememberTimeEntry(initialMinute: Int): TimeEntry {
+fun rememberTimeEntry(initialMinute: Int?): TimeEntry {
     val is24 = is24h()
-    val dial = rememberTimePickerState(initialMinute / 60, initialMinute % 60, is24Hour = is24)
+    val minute = initialMinute ?: 0
+    val dial = rememberTimePickerState(minute / 60, minute % 60, is24Hour = is24)
     return TimeEntry(
         dial, is24,
-        rememberSaveable { mutableStateOf(false) },
+        rememberSaveable { mutableStateOf(initialMinute == null) },
         rememberSaveable { mutableStateOf("") },
         rememberSaveable { mutableStateOf("") },
         rememberSaveable { mutableStateOf(false) },

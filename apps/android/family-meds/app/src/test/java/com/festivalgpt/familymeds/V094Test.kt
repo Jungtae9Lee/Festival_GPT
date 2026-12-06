@@ -85,7 +85,7 @@ class V094Test {
         assertEquals("바닐라 라떼 2잔 · 녹차 1잔", DrinkStats.typeLine(DrinkStats.typeTotals(d, today, son.id)))
         assertEquals("", DrinkStats.typeLine(DrinkStats.typeTotals(d, today, "nobody")))
         // 하루 시각 목록에도 음료 이름이 남는다
-        assertEquals(listOf("바닐라 라떼"), DrinkStats.sips(d, today, son.id, zone).filterNot { it.water }.map { it.type })
+        assertEquals(listOf("바닐라 라떼"), DrinkStats.events(d, today, son.id, zone).filter { it.kind == DrinkStats.EventKind.BEVERAGE }.map { it.name })
     }
 
     @Test fun ownerComesFirstLocally() {

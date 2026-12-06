@@ -20,8 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDate
 
 /**
  * (v0.9.3) 사람별 물·음료: 물은 칩 없이 한 번 눌러 바로 기록.
@@ -44,27 +43,17 @@ internal fun DrinkQuickEntry(vm: AppViewModel, member: Member, choices: DrinkCho
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { contentDescription = "${member.name} 오늘 물 ${counts.water}잔, 음료 ${counts.other}잔" },
         )
-        val water: @Composable (Modifier) -> Unit = { m ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             AppButton(
-                "물 마시기", { vm.recordWater(member) }, m,
-                kind = BtnKind.SECONDARY, icon = AppIcons.WaterCup, a11y = "${member.name} 물 한 잔 기록",
+                "물 마시기", { vm.recordWater(member) }, Modifier.weight(1f),
+                kind = BtnKind.SECONDARY, size = BtnSize.M, a11y = "${member.name} 물 한 잔 기록",
             )
-        }
-        val drink: @Composable (Modifier) -> Unit = { m ->
             AppButton(
                 if (expanded) "음료 닫기" else "음료 마시기",
-                { expanded = !expanded }, m,
-                kind = if (expanded) BtnKind.PRIMARY else BtnKind.SECONDARY, icon = AppIcons.Mug,
+                { expanded = !expanded }, Modifier.weight(1f),
+                kind = if (expanded) BtnKind.PRIMARY else BtnKind.SECONDARY, size = BtnSize.M,
                 a11y = if (expanded) "${member.name} 음료 종류 닫기" else "${member.name} 음료 종류 골라 기록",
             )
-        }
-        // 큰 글자에서는 두 버튼을 위아래로
-        if (LocalBigText.current) {
-            water(Modifier.fillMaxWidth()); drink(Modifier.fillMaxWidth())
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                water(Modifier.weight(1f)); drink(Modifier.weight(1f))
-            }
         }
         if (expanded) {
             Text("어떤 음료를 마셨어요? 누르면 지금 시각으로 기록해요", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
@@ -150,7 +139,7 @@ internal fun DrinkHistory(vm: AppViewModel, members: List<Member>, drinks: List<
                     if (index > 0) RowDivider()
                     var editing by rememberSaveable { mutableStateOf(false) }
                     val member = members.firstOrNull { it.id == drink.memberId }?.name ?: "가족"
-                    val label = "$member · ${if (drink.isWater) Drink.WATER else drink.type} · ${AppViewModel.clockOf(drink.at)}"
+                    val label = "$member · ${if (drink.isWater) Drink.WATER else drink.type} · ${historyTimeLabel(historyTime(drink.at), LocalDate.ofEpochDay(drink.day))}"
                     Column(Modifier.fillMaxWidth().padding(Space.m), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text(label, style = MaterialTheme.typography.titleMedium)
                         AppButton("시간 수정", { editing = true }, Modifier.fillMaxWidth(),
@@ -159,8 +148,8 @@ internal fun DrinkHistory(vm: AppViewModel, members: List<Member>, drinks: List<
                             kind = BtnKind.SECONDARY, a11y = "$label 기록 취소")
                     }
                     if (editing) {
-                        val time = Instant.ofEpochMilli(drink.at).atZone(ZoneId.systemDefault())
-                        TimePickDialog(time.hour * 60 + time.minute, if (drink.isWater) "물 마신 시간 수정" else "음료 시간 수정", { editing = false }, sub = label) {
+                        val time = historyTime(drink.at)
+                        TimePickDialog(time?.let { it.hour * 60 + it.minute }, if (drink.isWater) "물 마신 시간 수정" else "음료 시간 수정", { editing = false }, sub = label) {
                             editing = false
                             vm.setDrinkTime(drink, it)
                         }

@@ -51,17 +51,49 @@ fun drinkColors(): DrinkColors {
 
 private val WEEK_HEADS = listOf("월", "화", "수", "목", "금", "토", "일")
 
-/**
- * (v0.9.3) 기록 탭의 물·음료 그래프. 사람 필터([member])를 따른다(가족 전체면 합계).
- * 1) 최근 7일 날마다 물·음료 잔 수 막대(두 계열 나란히), 2) 고른 날 마신 시각(0~24시 위 점, 물·음료 줄 따로).
- * TalkBack은 그림 대신 요약 문장을 읽는다. 막대는 프레임 시각 기반으로 자라 애니메이터 배율과 무관하다.
- */
 @Composable
-fun DrinkCharts(data: AppData, member: Member?, today: LocalDate, date: LocalDate) {
+internal fun DailyEventChart(events: List<DrinkStats.Event>, date: LocalDate, today: LocalDate) {
+    val p = pal()
+    val colors = drinkColors()
+    StyleCard {
+        Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            Text(
+                "${DrinkStats.dayName(date, today)} 복약·물·음료 시각",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (events.isEmpty()) {
+                Text("이 날은 복약·물·음료 기록이 없어요.", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
+            } else {
+                if (events.any { it.time != null }) {
+                    DayDots(events, colors, Modifier.clearAndSetSemantics { })
+                }
+                DrinkStats.EventKind.entries.forEach { kind ->
+                    val lane = events.filter { it.kind == kind }
+                    if (lane.isNotEmpty()) {
+                        LegendDot(eventColor(kind, colors), kind.label)
+                        lane.forEach { event ->
+                            Text(event.label(date), style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun eventColor(kind: DrinkStats.EventKind, colors: DrinkColors): Color = when (kind) {
+    DrinkStats.EventKind.MEDICATION -> pal().ink
+    DrinkStats.EventKind.WATER -> colors.water
+    DrinkStats.EventKind.BEVERAGE -> colors.other
+}
+
+@Composable
+fun WeeklyDrinkChart(data: AppData, member: Member?, today: LocalDate) {
     val p = pal()
     val c = drinkColors()
     val bars = DrinkStats.daily(data, today, member?.id)
-    val sips = DrinkStats.sips(data, date, member?.id)
     val who = member?.name ?: "가족 전체"
     Column(Modifier.padding(top = Space.xxl)) {
         Text(
@@ -92,24 +124,6 @@ fun DrinkCharts(data: AppData, member: Member?, today: LocalDate, date: LocalDat
                         Box(Modifier.padding(top = 6.dp).size(10.dp).clip(CircleShape).background(c.other))
                         Spacer(Modifier.width(6.dp))
                         Text("최근 7일 음료: $kinds", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
-                    }
-                }
-                Spacer(Modifier.height(Space.s))
-                Text("${DrinkStats.dayName(date, today)} 마신 시각", style = MaterialTheme.typography.titleMedium)
-                if (sips.isEmpty()) {
-                    Text("이 날은 물·음료 기록이 없어요.", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
-                } else {
-                    DayDots(sips, c, Modifier.clearAndSetSemantics {
-                        contentDescription = "$who " + DrinkStats.daySummary(sips, date, today)
-                    })
-                    // (v0.9.4) 그날 마신 음료 이름과 시각 (TalkBack은 위 그래프 요약에 이미 들어 있음)
-                    val named = sips.filterNot { it.water }
-                    if (named.isNotEmpty()) {
-                        Text(
-                            named.joinToString(" · ") { "${DrinkStats.clock(it.minute)} ${it.type}" },
-                            style = MaterialTheme.typography.bodyMedium, color = p.ink2,
-                            modifier = Modifier.clearAndSetSemantics { },
-                        )
                     }
                 }
             }
@@ -196,36 +210,37 @@ private fun DrawScope.num(
     drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, topY - layout.size.height - 2.dp.toPx()))
 }
 
-/** 고른 날 마신 시각: 물 줄·음료 줄에 점, 아래 0·6·12·18·24시 눈금 */
+/** 고른 날의 복약·물·음료 시각을 0~24시 눈금에 표시한다. */
 @Composable
-private fun DayDots(sips: List<DrinkStats.Sip>, c: DrinkColors, modifier: Modifier) {
+private fun DayDots(events: List<DrinkStats.Event>, c: DrinkColors, modifier: Modifier) {
     val p = pal()
     val measurer = rememberTextMeasurer()
     val label = MaterialTheme.typography.labelMedium.copy(color = p.ink2)
     val tick = MaterialTheme.typography.labelSmall.copy(color = p.ink3)
-    val laneW = maxOf(measurer.measure("음료", label).size.width, measurer.measure("물", label).size.width)
+    val lanes = DrinkStats.EventKind.entries.map { it to eventColor(it, c) }
+    val laneW = lanes.maxOf { (kind, _) -> measurer.measure(kind.label, label).size.width }
     val tickH = measurer.measure("24", tick).size.height
     val density = androidx.compose.ui.platform.LocalDensity.current
     // 줄 높이는 글자 크기를 따라 늘린다(최대 글자에서도 '물'·'음료' 이름이 겹치지 않게)
     val laneH = maxOf(32.dp, with(density) { measurer.measure("음료", label).size.height.toDp() } + 16.dp)
-    Canvas(modifier.fillMaxWidth().height(laneH * 2 + with(density) { (tickH).toDp() } + 8.dp)) {
+    Canvas(modifier.fillMaxWidth().height(laneH * lanes.size + with(density) { (tickH).toDp() } + 8.dp)) {
         val left = laneW + 12.dp.toPx()
         val right = size.width - 8.dp.toPx()
         val w = right - left
         val lh = laneH.toPx()
-        listOf("물" to c.water, "음료" to c.other).forEachIndexed { lane, (name, color) ->
+        lanes.forEachIndexed { lane, (kind, color) ->
             val cy = lh * lane + lh / 2
-            val l = measurer.measure(name, label)
+            val l = measurer.measure(kind.label, label)
             drawText(l, topLeft = Offset(0f, cy - l.size.height / 2f))
             drawLine(c.grid, Offset(left, cy), Offset(right, cy), 1.dp.toPx())
             val r = 6.dp.toPx()
-            sips.filter { it.water == (lane == 0) }.forEach { s ->
-                val x = left + w * s.minute / (24 * 60f)
+            events.filter { it.kind == kind }.mapNotNull { it.minute }.forEach { minute ->
+                val x = left + w * minute / (24 * 60f)
                 drawCircle(p.surface, r + 1.5.dp.toPx(), Offset(x, cy))
                 drawCircle(color, r, Offset(x, cy))
             }
         }
-        val axisY = lh * 2
+        val axisY = lh * lanes.size
         listOf(0, 6, 12, 18, 24).forEach { hr ->
             val x = left + w * hr / 24f
             drawLine(c.grid, Offset(x, axisY - 4.dp.toPx()), Offset(x, axisY), 1.dp.toPx())

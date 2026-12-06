@@ -249,11 +249,8 @@ class SyncTest {
     }
 
     @Test
-    fun takenAtDefaultsAndEditLimits() {
+    fun takenAtEditLimits() {
         val now = ms(day, 21, 36)
-        // 오늘은 누른 순간, 지난 날은 그날 예정 시각
-        assertEquals(now, AppViewModel.takenAtFor(day, 8 * 60, day, now, zone))
-        assertEquals(ms(day.minusDays(2), 18, 30), AppViewModel.takenAtFor(day.minusDays(2), 18 * 60 + 30, day, now, zone))
         // 고를 수 있는 날: 하루 전 ~ 하루 뒤, 오늘을 넘지 않음
         assertEquals(day.minusDays(1)..day, editableDays(day, day))
         assertEquals(day.minusDays(4)..day.minusDays(2), editableDays(day.minusDays(3), day))

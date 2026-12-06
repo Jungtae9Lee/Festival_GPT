@@ -58,7 +58,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp as dpLerp
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -88,10 +87,7 @@ fun doseMeta(dose: Dose, showMember: Boolean = false): String = listOfNotNull(
 
 /** "복약 오후 9:36". 복용 날짜와 다른 날이면 "복약 12월 7일 오전 0:20". */
 fun takenLabel(takenAt: Long, doseDay: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String {
-    val t = Instant.ofEpochMilli(takenAt).atZone(zone)
-    val clock = formatClock(t.hour * 60 + t.minute)
-    val d = t.toLocalDate()
-    return if (d == doseDay) "복약 $clock" else "복약 ${d.monthValue}월 ${d.dayOfMonth}일 $clock"
+    return "복약 " + historyTimeLabel(historyTime(takenAt, zone), doseDay)
 }
 
 /** (round2) 기록 줄 상태 한 덩어리: "복약 완료 · 오후 9:36" (다른 날이면 "복약 완료 · 12월 7일 오전 0:20") */
@@ -336,11 +332,11 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false,
 fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
     val p = pal()
     val zone = ZoneId.systemDefault()
-    val at = Instant.ofEpochMilli(dose.takenAt ?: System.currentTimeMillis()).atZone(zone)
+    val at = dose.takenAt?.let { historyTime(it, zone) }
     val range = editableDays(doseDay, today)
     val days = generateSequence(range.start) { it.plusDays(1) }.takeWhile { it <= range.endInclusive }.toList()
-    var day by rememberSaveable { mutableStateOf(at.toLocalDate().coerceIn(range.start, range.endInclusive).toEpochDay()) }
-    val time = rememberTimeEntry(at.hour * 60 + at.minute)
+    var day by rememberSaveable { mutableStateOf((at?.toLocalDate() ?: doseDay).coerceIn(range.start, range.endInclusive).toEpochDay()) }
+    val time = rememberTimeEntry(at?.let { it.hour * 60 + it.minute })
     val pickDay = LocalDate.ofEpochDay(day)
     // (round3) 숫자 칸이 비었거나 범위를 벗어나면 저장하지 않는다 — 이유는 칸 아래에. 미래 시각이면 저장 버튼 바로 위에.
     val draft = time.result

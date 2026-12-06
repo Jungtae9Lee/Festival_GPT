@@ -121,7 +121,7 @@ object Codec {
         val drinks = o.optJSONArray("drinks").objects().mapNotNull { j ->
             runCatching {
                 Drink(j.getString("id"), j.getString("memberId"), j.getLong("day"),
-                    j.getString("type"), j.getLong("at"), j.optString("by"))
+                    j.getString("type"), j.optLong("at"), j.optString("by"))
             }.getOrNull()
         }.associateBy { it.id }
         return AppData(members, meds, intakes, checkedBy, settings, family, drinks)

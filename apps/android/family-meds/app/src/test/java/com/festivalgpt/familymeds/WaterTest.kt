@@ -91,32 +91,22 @@ class WaterTest {
         assertEquals("최근 7일 동안 물과 음료 기록이 없어요.", DrinkStats.weekSummary(DrinkStats.daily(AppData(), today), today))
     }
 
-    @Test fun sipsKeepExactTimesInOrderAndFollowTimeEdits() {
-        val late = drink(son, today, 21, 5, "물")
-        val early = drink(son, today, 7, 30, "물")
-        val choco = drink(son, today, 15, 45, "초코우유")
-        val d = data(late, early, choco, drink(mom, today, 9, 0, "카페 라떼"))
-        val sips = DrinkStats.sips(d, today, "son", zone)
-        assertEquals(listOf(7 * 60 + 30, 15 * 60 + 45, 21 * 60 + 5), sips.map { it.minute })
-        assertEquals(listOf(true, false, true), sips.map { it.water })
+    @Test fun eventsUseRecordedLocalTimesAndKeepUntimedRecords() {
+        val water = drink(son, today, 7, 30, "물")
+        val beverage = drink(son, today, 15, 45, "초코우유")
+        val untimed = drink(son, today, 9, 0, "녹차").copy(at = 0L)
+        val med = Med(id = "med", memberId = son.id, name = "비타민", startDay = today.toEpochDay())
+        val key = "${today.toEpochDay()}|med|S:MORNING"
+        val takenAt = today.plusDays(1).atTime(1, 5).atZone(zone).toInstant().toEpochMilli()
+        val d = data(water, beverage, untimed, drink(mom, today, 9, 0, "카페 라떼"))
+            .copy(meds = listOf(med), intakes = mapOf(key to takenAt))
+        val events = DrinkStats.events(d, today, son.id, zone)
+        assertEquals(listOf(450, 945, 65, null), events.map { it.minute })
         assertEquals(
-            "오늘 마신 시각. 물 2잔: 오전 7:30, 오후 9:05. 음료 1잔: 오후 3:45 초코우유.",
-            DrinkStats.daySummary(sips, today, today),
+            listOf("오전 7:30 · 물", "오후 3:45 · 초코우유", "12월 7일 오전 1:05 · 비타민", "시각 미기록 · 녹차"),
+            events.map { it.label(today) },
         )
-        // 시간 수정이 반영되고, 날짜를 넘어간 시각은 그날 끝으로 붙는다
-        val edited = d.copy(drinks = d.drinks + (late.id to late.copy(at = late.at + 4 * 3600_000L)))
-        assertEquals(24 * 60 - 1, DrinkStats.sips(edited, today, "son", zone).last().minute)
-        assertEquals("12월 4일 마신 시각. 기록이 없어요.", DrinkStats.daySummary(emptyList(), today.minusDays(2), today))
-        assertEquals("오후 12:00", DrinkStats.clock(12 * 60))
-        assertEquals("오전 12:05", DrinkStats.clock(5))
-    }
-
-    @Test fun sampleFamilyHasWaterForSonAndValidIds() {
-        val d = AppViewModel.sampleData(AppData(), today)
-        val son = d.members.first { it.name == "아들" }
-        val sonDrinks = d.drinks.values.filter { it.memberId == son.id }
-        assertTrue(sonDrinks.count { it.isWater } > sonDrinks.count { !it.isWater })
-        assertTrue(d.drinks.keys.all { Regex("^coffee_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$").matches(it) })
-        assertTrue(d.drinks.values.none { it.day >= today.toEpochDay() })
+        assertTrue(DrinkStats.events(d, today.minusDays(1), son.id, zone).isEmpty())
+        assertEquals("시각 미기록", takenLabel(0L, today, zone).removePrefix("복약 "))
     }
 }

@@ -181,6 +181,11 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
                 }
             }
         }
+        item(key = "day-chart") {
+            val date = LocalDate.ofEpochDay(selected)
+            Spacer(Modifier.height(Space.l))
+            DailyEventChart(DrinkStats.events(data, date, filter), date, today)
+        }
         item(key = "day") {
             DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter, today, firstDay) { d ->
                 selected = d.toEpochDay()
@@ -189,7 +194,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
         }
         // (v0.9.3) 물·음료 그래프: 이 사람(또는 가족 전체)의 기록이 하나라도 있을 때만
         if (data.drinks.values.any { filter == null || it.memberId == filter }) item(key = "drink-chart") {
-            DrinkCharts(data, data.members.firstOrNull { it.id == filter }, today, LocalDate.ofEpochDay(selected))
+            WeeklyDrinkChart(data, data.members.firstOrNull { it.id == filter }, today)
         }
         item(key = "end") { Spacer(Modifier.height(Space.xxxl)) }
     }
@@ -332,6 +337,7 @@ private fun DayDetail(
     firstDay: LocalDate, onPick: (LocalDate) -> Unit,
 ) {
     val p = pal()
+    var backfillKey by rememberSaveable { mutableStateOf<String?>(null) }
     val doses = Schedule.dosesOn(data, date, filter)
     val drinks = data.drinks.values.filter { it.day == date.toEpochDay() && (filter == null || it.memberId == filter) }
         .sortedBy { it.at }
@@ -359,7 +365,7 @@ private fun DayDetail(
         }
         if (date.isBefore(today) && doses.any { !it.taken }) {
             Text(
-                "깜빡하고 못 남긴 기록은 지금 '먹었음'을 눌러 채울 수 있어요.",
+                "지난 복약은 '먹었음'을 누르고 실제로 먹은 시각을 골라 기록할 수 있어요.",
                 style = MaterialTheme.typography.bodySmall, color = p.ink3,
                 modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.xs),
             )
@@ -373,13 +379,20 @@ private fun DayDetail(
                 val recorder = d.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
                 DoseRow(
                     d, date, today, recorder,
-                    onMark = { vm.markTaken(d, date) },
+                    onMark = { if (date.isBefore(today)) backfillKey = d.key else vm.markTaken(d, date) },
                     onSetTime = { vm.setTakenAt(d, it) },
                     onUnmark = { vm.unmark(d) },
                     showMember = true,
                     hPad = hPad,
                 )
             }
+        }
+    }
+    doses.firstOrNull { it.key == backfillKey && !it.taken }?.let { dose ->
+        TimePickDialog(null, "실제로 먹은 시각", { backfillKey = null },
+            sub = "${dateTitle(date)} · ${dose.member.name} · ${dose.med.name}") { minute ->
+            backfillKey = null
+            editedTakenAt(date, minute, System.currentTimeMillis())?.let { vm.markTaken(dose, date, it) }
         }
     }
 }

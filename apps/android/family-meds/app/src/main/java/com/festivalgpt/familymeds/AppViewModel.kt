@@ -166,13 +166,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Repo.update(ctx, f) }
     }
 
-    /**
-     * (v0.4) 한 번 눌러 기록. 오늘이면 누른 순간의 시각, 지난 날을 기록 탭에서 채우면 그날 예정 시각으로 남긴다
-     * (둘 다 '시간 수정'으로 고칠 수 있음). 이미 기록된 것은 그대로 둔다 — 지우기는 [unmark]로만.
-     */
-    fun markTaken(dose: Dose, date: LocalDate) {
+    /** 오늘 복약은 누른 시각으로, 지난 복약은 사용자가 고른 시각으로 기록한다. */
+    fun markTaken(dose: Dose, date: LocalDate, at: Long = System.currentTimeMillis()) {
         if (dose.taken) return
-        val at = takenAtFor(date, dose.minute, LocalDate.now(), System.currentTimeMillis())
         viewModelScope.launch {
             val before = Repo.current(ctx)
             val after = Repo.update(ctx) { Schedule.markTaken(it, listOf(dose.key), at, it.family?.meId) }
@@ -366,11 +362,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         fun newId(): String = UUID.randomUUID().toString().take(12)
 
-        /** 기록 시각: 오늘이면 지금, 다른 날이면 그날의 예정 시각. */
-        fun takenAtFor(date: LocalDate, minute: Int, today: LocalDate, nowMs: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Long =
-            if (date == today) nowMs
-            else date.atStartOfDay(zone).plusMinutes(minute.toLong()).toInstant().toEpochMilli()
-
         fun sampleData(d: AppData, now: LocalDate): AppData {
         val start = now.minusDays(20).toEpochDay()
         val me = Member(newId(), "나", 1, AvatarKind.PERSON.id)
@@ -395,7 +386,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val recent = day.isAfter(now.minusDays(7))
             Schedule.dosesOn(withMeds, day).forEach { dose ->
                 if (recent || rnd.nextFloat() > 0.13f) {
-                    intakes[dose.key] = takenAtFor(day, dose.minute + rnd.nextInt(41), now, 0L)
+                    intakes[dose.key] = day.atStartOfDay(java.time.ZoneId.systemDefault())
+                        .plusMinutes(dose.minute.toLong() + rnd.nextInt(41)).toInstant().toEpochMilli()
                 }
             }
             day = day.plusDays(1)

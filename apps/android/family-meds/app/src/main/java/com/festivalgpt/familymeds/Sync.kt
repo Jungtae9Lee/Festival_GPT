@@ -112,7 +112,7 @@ object FamilySchema {
         val member = (d["memberId"] as? String)?.takeIf { it.isNotBlank() } ?: return null
         val type = (d["type"] as? String)?.takeIf { it.isNotBlank() } ?: return null
         val day = (d["day"] as? Number)?.toLong()?.takeIf { it in 0..200000 } ?: return null
-        val at = (d["at"] as? Number)?.toLong() ?: return null
+        val at = (d["at"] as? Number)?.toLong() ?: 0L
         return Drink(id, member, day, type, at, (d["by"] as? String).orEmpty())
     }
 

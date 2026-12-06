@@ -587,7 +587,7 @@ fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean
 
 /** 시각 고르기 (v0.9: 가운데 대화상자 → 바텀시트, 아래 '닫기 / 저장' 버튼). (round3) 숫자 입력은 적은 그대로 검사해 틀리면 저장하지 않는다. */
 @Composable
-fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, sub: String? = null, confirm: String = "저장", onPick: (Int) -> Unit) {
+fun TimePickDialog(initialMinute: Int?, title: String, onDismiss: () -> Unit, sub: String? = null, confirm: String = "저장", onPick: (Int) -> Unit) {
     val entry = rememberTimeEntry(initialMinute)
     // 저장 버튼과 키보드 '완료'는 같은 검사: 지금 화면에 보이는 값이 올바를 때만 저장
     fun submit(sheet: SheetScope) { entry.result.minuteOfDay?.let { m -> sheet.close { onPick(m) } } }
