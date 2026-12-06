@@ -205,6 +205,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun recordDrink(member: Member, type: String) {
+        val now = java.time.ZonedDateTime.now()
+        val at = now.toInstant().toEpochMilli()
+        val id = "coffee_${UUID.randomUUID()}"
+        viewModelScope.launch {
+            val result = Repo.update(ctx) { d ->
+                if (d.members.none { it.id == member.id }) d
+                else d.copy(drinks = d.drinks + (id to Drink(id, member.id, now.toLocalDate().toEpochDay(),
+                    type, at, d.family?.meId.orEmpty())))
+            }
+            val saved = result.drinks[id] ?: return@launch
+            Snack.show("${member.name} · $type 기록했어요", "되돌리기") {
+                update { d -> if (d.drinks[id] == saved) d.copy(drinks = d.drinks - id) else d }
+            }
+        }
+    }
+
+    fun setDrinkTime(drink: Drink, minute: Int) {
+        val zone = java.time.ZoneId.systemDefault()
+        val at = LocalDate.ofEpochDay(drink.day).atTime(minute / 60, minute % 60).atZone(zone).toInstant().toEpochMilli()
+        if (at > System.currentTimeMillis()) {
+            Snack.show("아직 오지 않은 시각은 저장할 수 없어요")
+            return
+        }
+        update { d ->
+            if (d.drinks[drink.id] != drink) d
+            else d.copy(drinks = d.drinks + (drink.id to drink.copy(at = at)))
+        }
+    }
+
+    fun removeDrink(drink: Drink) {
+        viewModelScope.launch {
+            val result = Repo.update(ctx) { d ->
+                if (d.drinks[drink.id] != drink) d else d.copy(drinks = d.drinks - drink.id)
+            }
+            if (drink.id !in result.drinks) Snack.show("${drink.type} 기록을 취소했어요", "되돌리기") {
+                update { d ->
+                    if (drink.id in d.drinks || d.members.none { it.id == drink.memberId }) d
+                    else d.copy(drinks = d.drinks + (drink.id to drink))
+                }
+            }
+        }
+    }
+
     fun saveMember(m: Member) = update { d ->
         val exists = d.members.any { it.id == m.id }
         d.copy(members = if (exists) d.members.map { if (it.id == m.id) m else it } else d.members + m)
@@ -214,6 +258,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val medIds = d.meds.filter { it.memberId == id }.map { it.id }.toSet()
         d.copy(
             members = d.members.filterNot { it.id == id },
+            drinks = d.drinks.filterValues { it.memberId != id },
             meds = d.meds.filterNot { it.memberId == id },
             intakes = d.intakes.filterKeys { k -> k.split('|').getOrNull(1) !in medIds },
         )

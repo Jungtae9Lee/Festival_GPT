@@ -63,7 +63,9 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
     val month = YearMonth.of((monthIndex / 12).toInt(), (monthIndex % 12).toInt() + 1)
     var selected by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
 
-    val earliest = data.meds.filter { filter == null || it.memberId == filter }.minOfOrNull { it.startDay }
+    val firstMed = data.meds.filter { filter == null || it.memberId == filter }.minOfOrNull { it.startDay }
+    val firstDrink = data.drinks.values.filter { filter == null || it.memberId == filter }.minOfOrNull { it.day }
+    val earliest = listOfNotNull(firstMed, firstDrink).minOrNull()
         ?.let { YearMonth.from(LocalDate.ofEpochDay(it)) } ?: YearMonth.from(today)
     val thisMonth = YearMonth.from(today)
     val progress = Schedule.monthProgress(data, month, today, filter)
@@ -85,7 +87,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
             item(key = "loading") { FamilyLoading(vm, data) }
             return@TabPage
         }
-        if (data.members.isEmpty() || data.meds.isEmpty()) {
+        if (data.members.isEmpty() || (data.meds.isEmpty() && data.drinks.isEmpty())) {
             item(key = "empty") {
                 EmptyState(
                     AppIcons.Calendar, "아직 기록이 없어요",
@@ -327,6 +329,8 @@ private fun DayDetail(
 ) {
     val p = pal()
     val doses = Schedule.dosesOn(data, date, filter)
+    val drinks = data.drinks.values.filter { it.day == date.toEpochDay() && (filter == null || it.memberId == filter) }
+        .sortedBy { it.at }
     Column(Modifier.padding(top = Space.xxl)) {
         // (round2) 날짜 칸이 좁은 화면에서도 48dp 버튼으로 하루씩 옮겨 다닐 수 있게
         Row(Modifier.padding(start = ScreenPad, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -339,7 +343,9 @@ private fun DayDetail(
             IconAction(AppIcons.ChevronLeft, "이전 날", { onPick(date.minusDays(1)) }, enabled = date.isAfter(firstDay))
             IconAction(AppIcons.ChevronRight, "다음 날", { onPick(date.plusDays(1)) }, enabled = date.isBefore(today))
         }
+        if (drinks.isNotEmpty()) DrinkHistory(vm, data.members, drinks)
         if (doses.isEmpty()) {
+            if (drinks.isNotEmpty()) return@Column
             Text(
                 "이 날은 챙길 게 없었어요.",
                 style = MaterialTheme.typography.bodyMedium, color = p.ink3,

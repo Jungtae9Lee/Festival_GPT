@@ -12,7 +12,7 @@ import java.security.SecureRandom
  *   users/{uid}                       참여한 휴대폰(익명 로그인 사용자). meId, joinedAt, code(참여 때 쓴 초대 코드)
  *   people/{memberId}                 구성원: name, color, icon, order
  *   meds/{medId}                      약·영양제 일정: memberId, name, amount, times[], days, memo, startDay, endDay
- *   logs/{logId}                      기록 한 건. kind="dose"(복용). 나중에 kind="coffee"/"sleep"을 같은 모양으로 추가
+ *   logs/{logId}                      기록 한 건. kind="dose"(복용), kind="coffee"(음료)
  *                                     공통: kind, day(epochDay), memberId(누구의 기록), at(ms), by(체크한 구성원), byUid
  *                                     dose: medId, time("S:MORNING"/"T:810")  · 문서 id = "{day}_{medId}_{time}"
  *                                     (v0.4) '시간 수정'은 같은 문서의 at만 update
@@ -102,6 +102,22 @@ object FamilySchema {
         return Triple("$day|$medId|$time", (d["at"] as? Number)?.toLong() ?: 0L, by)
     }
 
+    fun drinkDoc(d: Drink, uid: String): Map<String, Any?> = mapOf(
+        "kind" to "coffee", "day" to d.day, "memberId" to d.memberId,
+        "type" to d.type, "at" to d.at, "by" to d.by, "byUid" to uid,
+    )
+
+    fun drinkFrom(id: String, d: Map<String, Any?>): Drink? {
+        if (d["kind"] != "coffee" || !isDrinkId(id)) return null
+        val member = (d["memberId"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val type = (d["type"] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val day = (d["day"] as? Number)?.toLong()?.takeIf { it in 0..200000 } ?: return null
+        val at = (d["at"] as? Number)?.toLong() ?: return null
+        return Drink(id, member, day, type, at, (d["by"] as? String).orEmpty())
+    }
+
+    fun isDrinkId(id: String): Boolean = id.startsWith("coffee_")
+
     fun slotsDoc(s: Settings): Map<String, Any?> = s.slotMinutes.entries.associate { (k, v) -> k.name to v.toLong() }
 
     fun slotsFrom(d: Any?): Map<Slot, Int> {
@@ -118,6 +134,7 @@ object FamilySchema {
         /** intakeKey → (시각, 체크한 사람). [windowStart] 이후 것만. */
         val logs: Map<String, Pair<Long, String?>> = emptyMap(),
         val windowStart: Long = 0,
+        val drinks: Map<String, Drink> = emptyMap(),
     )
 
     /**
@@ -137,6 +154,7 @@ object FamilySchema {
             members = members,
             meds = r.meds.sortedWith(compareBy({ order[it.id] ?: Int.MAX_VALUE }, { it.name })),
             intakes = intakes,
+            drinks = local.drinks.filterValues { it.day < r.windowStart } + r.drinks,
             checkedBy = by,
             settings = local.settings.copy(slotMinutes = r.slotMinutes),
             family = local.family?.let { f -> f.copy(name = r.name.ifBlank { f.name }) },
@@ -203,6 +221,12 @@ object FamilySchema {
             }
         }
         old.intakes.keys.filter { it !in new.intakes }.forEach { ops += Op.Delete(LOGS, logId(it)) }
+        new.drinks.forEach { (id, drink) ->
+            val before = old.drinks[id]
+            if (before == null) ops += Op.Create(LOGS, id, drinkDoc(drink, uid))
+            else if (before.at != drink.at) ops += Op.Update(LOGS, id, mapOf("at" to drink.at))
+        }
+        old.drinks.keys.filter { it !in new.drinks }.forEach { ops += Op.Delete(LOGS, it) }
         // 시간대
         if (old.settings.slotMinutes != new.settings.slotMinutes) {
             ops += Op.UpdateFamily(mapOf("slotMinutes" to slotsDoc(new.settings)))

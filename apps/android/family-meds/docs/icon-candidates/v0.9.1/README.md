@@ -26,7 +26,7 @@
 
 ## 다시 만들기
 ```sh
-python3 tools/icons.py /tmp/family-meds-icon     # SVG + VectorDrawable XML (도형 정의는 이 파일 하나)
-python3 tools/render.py /tmp/family-meds-icon    # 미리보기 HTML
+python3 ../tools/icons_v091.py /tmp/family-meds-icon     # SVG + VectorDrawable XML (도형 정의는 이 파일 하나)
+python3 ../tools/render.py /tmp/family-meds-icon    # 미리보기 HTML
 tools/shot.sh /tmp/family-meds-icon/compare.html /tmp/family-meds-icon/compare.png 2020 2160   # Chrome headless로 PNG
 ```

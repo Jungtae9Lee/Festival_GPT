@@ -181,6 +181,12 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, onOpen: (String) -> Unit) {
                 )
                 RowDivider(rowPad)
                 ListRow(
+                    "음료 종류 빠른 선택",
+                    leading = { IconBadge(AppIcons.Tag, 40.dp, bg = p.paper2, tint = p.ink2) },
+                    onClick = { onOpen("drinkNames") }, hPad = rowPad,
+                )
+                RowDivider(rowPad)
+                ListRow(
                     "앱 정보",
                     leading = { IconBadge(AppIcons.Info, 40.dp, bg = p.paper2, tint = p.ink2) },
                     trailing = { RowValue("v${BuildConfig.VERSION_NAME}") },
@@ -207,7 +213,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, onOpen: (String) -> Unit) {
 
 /** 설정 하위 화면 틀: 뒤로 + 제목, 스크롤 */
 @Composable
-private fun SettingsSub(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSub(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         SubTopBar(title, onBack, divider = scroll.value > 0)

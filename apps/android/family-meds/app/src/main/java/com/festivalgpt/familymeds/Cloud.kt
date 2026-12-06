@@ -73,6 +73,7 @@ object Cloud {
 
     @Volatile
     private var appCtx: Context? = null
+    private lateinit var firebaseApp: FirebaseApp
 
     /** Application.onCreate에서 한 번. */
     fun init(ctx: Context) {
@@ -83,25 +84,25 @@ object Cloud {
         try {
             val host = BuildConfig.FIREBASE_EMULATOR_HOST
             val existing = FirebaseApp.getApps(ctx)
-            val app = when {
-                existing.isNotEmpty() -> existing.first()
-                host.isNotEmpty() -> FirebaseApp.initializeApp(
+            val app = if (host.isNotEmpty()) {
+                FirebaseApp.initializeApp(
                     ctx,
                     FirebaseOptions.Builder()
                         .setProjectId(EMULATOR_PROJECT)
                         .setApplicationId("1:000000000000:android:0000000000000000")
                         .setApiKey("demo-api-key-emulator-only")
                         .build(),
+                    EMULATOR_PROJECT,
                 )
-                else -> FirebaseApp.initializeApp(ctx) // google-services.json이 없으면 null
-            }
+            } else FirebaseApp.initializeApp(ctx) // google-services.json이 없으면 null
             if (app == null) {
                 Log.i(TAG, "Firebase 설정 없음 → 로컬 전용 모드")
                 return
             }
+            firebaseApp = app
             if (host.isNotEmpty()) {
-                FirebaseFirestore.getInstance().useEmulator(host, 8080)
-                FirebaseAuth.getInstance().useEmulator(host, 9099)
+                db().useEmulator(host, 8080)
+                auth().useEmulator(host, 9099)
                 emulator = true
             }
             available = true
@@ -111,8 +112,8 @@ object Cloud {
         }
     }
 
-    private fun db() = FirebaseFirestore.getInstance()
-    private fun auth() = FirebaseAuth.getInstance()
+    private fun db() = FirebaseFirestore.getInstance(firebaseApp)
+    private fun auth() = FirebaseAuth.getInstance(firebaseApp)
     private fun fam(fid: String) = db().collection(FamilySchema.FAMILIES).document(fid)
 
     fun currentUid(): String? = if (available) auth().currentUser?.uid else null
@@ -252,11 +253,13 @@ object Cloud {
             withTimeout(20_000) { fam(fid).collection(FamilySchema.LOGS).whereLessThan("day", start).get().await() }
         }.getOrNull() ?: return
         val logs = snap.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
-        if (logs.isEmpty()) return
+        val drinks = snap.documents.mapNotNull { FamilySchema.drinkFrom(it.id, it.data.orEmpty()) }
+        if (logs.isEmpty() && drinks.isEmpty()) return
         Repo.store(ctx).updateData { d ->
             if (d.family?.familyId != fid) d
             else d.copy(
                 intakes = d.intakes + logs.associate { it.first to it.second },
+                drinks = d.drinks + drinks.associateBy { it.id },
                 checkedBy = d.checkedBy + logs.mapNotNull { l -> l.third?.let { l.first to it } },
             )
         }
@@ -343,7 +346,14 @@ object Cloud {
         scope.launch {
             try {
                 val mine = _failed.value.filter { it.fid == fid }
+                val before = Repo.current(app)
                 val results = SyncRepair.retryAll(mine, txBackend(app, fid))
+                val start = FamilySchema.windowStart(LocalDate.now().toEpochDay())
+                for (r in results.filter { it.done && FamilySchema.isDrinkId(it.failure.op.id) }) {
+                    val id = r.failure.op.id
+                    val drink = before.drinks[id]
+                    if (drink == null || drink.day < start) reconcileDrink(fid, id, drink)
+                }
                 synchronized(this@Cloud) { setFailed(SyncRepair.applyResults(_failed.value, results)) }
                 if (results.isNotEmpty()) _retryReport.value = RetryReport(SyncRepair.reportTitle(results), results.map { it.line })
             } finally {
@@ -501,7 +511,9 @@ object Cloud {
                 if (s == null) return@addSnapshotListener
                 acc.remote = acc.remote.copy(
                     logs = s.documents.mapNotNull { it.data?.let(FamilySchema::doseFrom) }
-                        .associate { it.first to (it.second to it.third) }
+                        .associate { it.first to (it.second to it.third) },
+                    drinks = s.documents.mapNotNull { FamilySchema.drinkFrom(it.id, it.data.orEmpty()) }
+                        .associateBy { it.id },
                 )
                 publish(3, s.metadata)
             }
@@ -540,11 +552,14 @@ object Cloud {
         ops.forEach { op ->
             val base = old?.let { SyncRepair.baseFor(op, it) }
             val target = if (old != null && new != null) SyncRepair.target(op, old, new) else SyncView.opLabel(op)
-            send(fid, op, base, target)
+            send(fid, op, base, target, old?.drinks?.get(op.id), new?.drinks?.get(op.id))
         }
     }
 
-    private fun send(fid: String, op: FamilySchema.Op, base: Map<String, Any?>?, target: String) {
+    private fun send(
+        fid: String, op: FamilySchema.Op, base: Map<String, Any?>?, target: String,
+        oldDrink: Drink?, newDrink: Drink?,
+    ) {
         val doc = docRef(fid, op)
         val task = when (op) {
             is FamilySchema.Op.Put -> doc.set(op.data)
@@ -555,7 +570,27 @@ object Cloud {
         }
         task.addOnFailureListener { e ->
             Log.w(TAG, "쓰기 거절 $op", e)
-            scope.launch { classifyRejection(fid, op, base, target, e) }
+            scope.launch {
+                classifyRejection(fid, op, base, target, e)
+                val day = (oldDrink ?: newDrink)?.day
+                if (day != null && day < FamilySchema.windowStart(LocalDate.now().toEpochDay())) {
+                    reconcileDrink(fid, op.id, newDrink)
+                }
+            }
+        }
+    }
+
+    // Older drinks are outside the snapshot listener. Re-read a rejected or retried document
+    // without replacing a newer local edit that arrived during the fetch.
+    private suspend fun reconcileDrink(fid: String, id: String, expected: Drink?) {
+        val ctx = appCtx ?: return
+        val snap = runCatching {
+            withTimeout(4_000) { fam(fid).collection(FamilySchema.LOGS).document(id).get(Source.SERVER).await() }
+        }.getOrNull() ?: return
+        val remote = FamilySchema.drinkFrom(id, snap.data.orEmpty())
+        Repo.store(ctx).updateData { d ->
+            if (d.family?.familyId != fid || d.drinks[id] != expected) d
+            else d.copy(drinks = if (remote == null) d.drinks - id else d.drinks + (id to remote))
         }
     }
 

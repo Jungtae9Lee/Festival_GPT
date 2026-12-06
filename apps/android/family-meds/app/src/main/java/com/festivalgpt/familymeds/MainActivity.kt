@@ -196,6 +196,7 @@ fun App(vm: AppViewModel, data: AppData) {
                     "display" -> DisplayScreen(vm, data, back)
                     "style" -> StyleScreen(vm, data, back)
                     "names" -> NameListScreen(vm, data, back)
+                    "drinkNames" -> DrinkChoicesScreen(vm, data.settings.drinkChoices, back)
                     else -> AboutScreen(vm, data, back)
                 }
             }

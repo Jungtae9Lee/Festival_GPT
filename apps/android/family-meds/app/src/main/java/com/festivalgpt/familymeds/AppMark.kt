@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.content.ContextCompat
 
 /**
- * 앱 아이콘 (v0.9.1): 런처와 같은 그림(밥그릇·숟가락 + 작은 알약)을 앱 안에서 그린다.
+ * 앱 안에서도 런처와 같은 커피 머그·스틱 포 그림을 쓴다.
  * adaptive icon의 108 격자 중 가운데 72만 보이게(런처와 같게) 전경을 1.5배로 놓고 둥근 사각으로 자른다.
  * 그림을 바꾸려면 `res/drawable/ic_launcher_foreground.xml`만 바꾸면 된다(다른 시안: docs/icon-candidates/).
  */

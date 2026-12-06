@@ -4,6 +4,8 @@ import json, sys
 OUT = sys.argv[1]
 m = json.load(open(f"{OUT}/concepts.json"))
 BG = m.pop("_bg")
+# (v0.9.2) 비교용 지금 아이콘: icons.py가 넣어 준 것, 없으면 v0.9 알약
+OLDM = m.pop("_old", None)
 OLD = ('<g transform="rotate(-40 54 54)"><path d="M54,33 L54,75 L43,75 A11,11 0 0,1 32,64 L32,44 A11,11 0 0,1 43,33 Z" fill="#F6F4EE"/>'
        '<path d="M54,33 L65,33 A11,11 0 0,1 76,44 L76,64 A11,11 0 0,1 65,75 L54,75 Z" fill="#F2C66D"/></g>')
 
@@ -53,7 +55,7 @@ def home(fg, dark, themed, dpr=2.625):
     return f"<div class=home style='background:{wall}'>{''.join(cells)}</div>"
 
 rows = []
-allk = list(m.items()) + [("OLD", {"title": "지금 아이콘(v0.9)", "fg": OLD, "mono": OLD})]
+allk = list(m.items()) + [("OLD", OLDM or {"title": "지금 아이콘(v0.9)", "fg": OLD, "mono": OLD})]
 for k, v in allk:
     fg, mono = v["fg"], v["mono"]
     rows.append(f"""

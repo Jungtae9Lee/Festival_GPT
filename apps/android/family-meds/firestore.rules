@@ -120,10 +120,10 @@ service cloud.firestore {
 
         // 만들기: 이미 있는 기록을 다른 사람이 덮어쓰면 update로 처리돼 아래 조건(at만 바뀜)에 걸려 거부
         //  → 먼저 체크한 사람이 남는다.
-        allow create: if isMember(fid) && isDoseLog(lid);
+        allow create: if isMember(fid) && (isDoseLog(lid) || isCoffeeLog(lid));
         // (v0.4) '시간 수정': 복약 시각(at)만 바꿀 수 있다. 그 복용 날짜 앞뒤 2일 안(시간대 여유)으로만.
         allow update: if isMember(fid)
-          && resource.data.kind == 'dose'
+          && resource.data.kind in ['dose', 'coffee']
           && data().diff(resource.data).affectedKeys().hasOnly(['at'])
           && data().at is int
           && data().at >= (resource.data.day - 2) * 86400000
@@ -162,6 +162,21 @@ service cloud.firestore {
         && data().byUid == me()
         // 같은 복용은 언제나 같은 문서: "{day}_{medId}_{time}"
         && lid == string(data().day) + '_' + data().medId + '_' + data().time;
+    }
+
+    function isCoffeeLog(lid) {
+      return lid.matches('^coffee_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+        && onlyKeys(['kind', 'day', 'memberId', 'type', 'at', 'by', 'byUid'])
+        && hasKeys(['kind', 'day', 'memberId', 'type', 'at', 'by', 'byUid'])
+        && data().kind == 'coffee'
+        && intIn(data().day, 0, 200000)
+        && idOk(data().memberId)
+        && str(data().type, 24) && data().type.size() > 0
+        && str(data().by, 64)
+        && data().byUid == me()
+        && data().at is int
+        && data().at >= (data().day - 2) * 86400000
+        && data().at < (data().day + 3) * 86400000;
     }
 
     // ---------- 초대 코드 ----------

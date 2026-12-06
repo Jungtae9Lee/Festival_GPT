@@ -118,6 +118,35 @@ const val ALL_DAYS = 0b111_1111
 fun dayBit(d: DayOfWeek): Int = 1 shl (d.value - 1)
 fun takesOn(days: Int, d: DayOfWeek): Boolean = days and dayBit(d) != 0
 
+data class Drink(
+    val id: String,
+    val memberId: String,
+    val day: Long,
+    val type: String,
+    val at: Long,
+    val by: String = "",
+)
+
+data class DrinkChoices(
+    val custom: List<String> = emptyList(),
+    val hidden: Set<String> = emptySet(),
+    val last: String = "",
+) {
+    val visible: List<String> get() = (PRESETS + custom).distinct().filterNot { it in hidden }
+    val selected: String? get() = last.takeIf { it in visible } ?: visible.firstOrNull()
+
+    fun choose(raw: String): DrinkChoices {
+        val name = NameChips.clean(raw)
+        if (name.isEmpty()) return this
+        val names = if (name in PRESETS || name in custom) custom else (custom + name).takeLast(NameChips.MAX_CUSTOM)
+        return copy(custom = names, hidden = hidden - name, last = name)
+    }
+
+    companion object {
+        val PRESETS = listOf("아이스 아메리카노", "따뜻한 아메리카노", "바닐라 라떼", "카페 라떼", "디카페인", "물")
+    }
+}
+
 data class Settings(
     val slotMinutes: Map<Slot, Int> = emptyMap(),
     /** 글자 크기 (v0.6, 이 휴대폰에만 저장 — 가족 공유 안 함). v0.5의 '큰 글씨 모드'는 [TextSize.XLARGE]로 옮긴다. */
@@ -135,6 +164,7 @@ data class Settings(
     val customNames: List<String> = emptyList(),
     /** (v0.8, 이 휴대폰에만 저장) X로 숨긴 칩 이름 — 설정의 '약 이름 목록'에서 되살린다. */
     val hiddenNames: Set<String> = emptySet(),
+    val drinkChoices: DrinkChoices = DrinkChoices(),
 ) {
     fun slotMinute(s: Slot): Int = slotMinutes[s] ?: s.defaultMinute
 }
@@ -149,6 +179,7 @@ data class AppData(
     val settings: Settings = Settings(),
     /** 가족 공유(Firestore) 연결 정보. null이면 이 휴대폰 안에서만 쓰는 로컬 모드. */
     val family: FamilyLink? = null,
+    val drinks: Map<String, Drink> = emptyMap(),
 ) {
     /** 이 휴대폰을 쓰는 사람(가족 공유 중에만 의미가 있음) */
     val me: Member? get() = family?.meId?.let { id -> members.firstOrNull { it.id == id } }

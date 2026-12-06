@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
-  writeBatch, serverTimestamp, Timestamp,
+  writeBatch, serverTimestamp, Timestamp, onSnapshot,
 } from 'firebase/firestore';
 
 let env;
@@ -280,4 +280,42 @@ test('시도 횟수: 한 번에 1씩만, 한 시간에 10번까지, 한 시간 �
 test('알 수 없는 경로는 모두 거부', async () => {
   await assertFails(setDoc(doc(db('alice'), 'anything', 'x'), { a: 1 }));
   await assertFails(getDoc(doc(db('alice'), 'joinAttempts', 'bob')));
+});
+
+test('가족 두 기기에 같은 날의 음료 여러 잔이 보이고 시각만 수정할 수 있다', async () => {
+  await createFamily();
+  await seed(['families', FID, 'users', 'bob'], { meId: 'son' });
+  const alice = db('alice');
+  const bob = db('bob');
+  const id = 'coffee_12345678-1234-1234-1234-123456789abc';
+  const first = doc(alice, 'families', FID, 'logs', id);
+  const second = doc(alice, 'families', FID, 'logs', id.replace(/c$/, 'd'));
+  const other = doc(bob, 'families', FID, 'logs', id);
+  const at = 20427 * 86400000 + 3600000;
+  const coffee = { kind: 'coffee', day: 20427, memberId: 'son', type: '물', at, by: 'mom', byUid: 'alice' };
+  const logs = query(collection(bob, 'families', FID, 'logs'), where('day', '>=', 20427));
+  let unsubscribe;
+  let timeout;
+  const seen = new Promise((resolve, reject) => {
+    timeout = setTimeout(() => reject(new Error('두 번째 기기에 음료 기록이 도착하지 않았어요')), 10000);
+    unsubscribe = onSnapshot(logs, snapshot => {
+      if (snapshot.size === 2) resolve();
+    }, reject);
+  });
+  try {
+    await assertSucceeds(setDoc(first, coffee));
+    await assertSucceeds(setDoc(second, coffee));
+    await seen;
+    await assertFails(setDoc(doc(alice, 'families', FID, 'logs', 'arbitrary'), coffee));
+    await assertFails(setDoc(doc(alice, 'families', FID, 'logs', id.replace(/c$/, 'e')), { ...coffee, type: '' }));
+    await assertFails(setDoc(doc(alice, 'families', FID, 'logs', id.replace(/c$/, 'f')), { ...coffee, byUid: 'bob' }));
+    await assertFails(getDoc(doc(db('mallory'), 'families', FID, 'logs', id)));
+    await assertFails(updateDoc(other, { type: '라떼' }));
+    await assertFails(updateDoc(other, { at: 0 }));
+    await assertSucceeds(updateDoc(other, { at: at + 60000 }));
+    await assertSucceeds(deleteDoc(other));
+  } finally {
+    unsubscribe?.();
+    clearTimeout(timeout);
+  }
 });

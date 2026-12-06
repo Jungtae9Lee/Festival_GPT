@@ -78,8 +78,7 @@ fun TodayScreen(
     var sharing by rememberSaveable { mutableStateOf(false) }
     val doses = Schedule.dosesOn(data, today)
     val byMember = data.members.associateWith { m -> doses.filter { it.member.id == m.id } }
-    val withDoses = byMember.filterValues { it.isNotEmpty() }
-    val idle = byMember.filterValues { it.isEmpty() }.keys.toList()
+    val drinks = data.drinks.values.filter { it.day == today.toEpochDay() }.groupingBy { it.memberId }.eachCount()
     val hasMeds = data.meds.any { !it.archived }
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -125,9 +124,8 @@ fun TodayScreen(
                     action = "약 등록하러 가기", onAction = onOpenFamily,
                 )
             }
-            return@TabPage
         }
-        if (doses.isEmpty()) {
+        if (hasMeds && doses.isEmpty()) {
             // (round2) 일정이 없는 날: 0/0 대신 말로
             item(key = "noday") {
                 EmptyState(
@@ -135,14 +133,13 @@ fun TodayScreen(
                     "요일을 정해 둔 약은 그 요일에만 나와요. 기록 탭에서 지난 날을 볼 수 있어요.",
                 )
             }
-            item(key = "end") { Spacer(Modifier.height(96.dp)) }
-            return@TabPage
         }
         // 얼굴을 누르면 그 사람 카드로 내려간다(round2: 숫자를 되풀이하지 않고 이동 역할)
-        val headCount = 1 + (if (data.family != null) 1 + (if (data.me == null && data.members.isNotEmpty()) 1 else 0) else 0) + 1 +
-            (if (data.settings.reminders) 1 else 0)
-        val memberIndex = withDoses.keys.withIndex().associate { (i, m) -> m.id to headCount + i }
-        item(key = "summary") {
+        val emptyNoticeCount = if (!hasMeds || doses.isEmpty()) 1 else 0
+        val headCount = emptyNoticeCount + 1 + (if (data.family != null) 1 + (if (data.me == null && data.members.isNotEmpty()) 1 else 0) else 0) +
+            (if (doses.isNotEmpty()) 1 else 0) + (if (doses.isNotEmpty() && data.settings.reminders) 1 else 0)
+        val memberIndex = byMember.keys.withIndex().associate { (i, m) -> m.id to headCount + i }
+        if (doses.isNotEmpty()) item(key = "summary") {
             SummaryStrip(byMember) { id ->
                 memberIndex[id]?.let { i ->
                     scope.launch {
@@ -153,13 +150,17 @@ fun TodayScreen(
                         // (round4 P3-2) 같은 카드로 다시 이동해도 값이 바뀌어 다시 읽히도록 한 번 비운 뒤 채운다
                         jumpNote = ""
                         kotlinx.coroutines.delay(150)
-                        jumpNote = "${m.name} 카드로 이동했어요. " + if (left == 0) "다 챙겼어요" else "남은 약 ${left}개"
+                        jumpNote = "${m.name} 카드로 이동했어요. " + when {
+                            byMember[m].isNullOrEmpty() -> "오늘 먹을 약이 없어요"
+                            left == 0 -> "다 챙겼어요"
+                            else -> "남은 약 ${left}개"
+                        }
                     }
                 }
             }
         }
-        if (data.settings.reminders) item(key = "perm") { PermissionNotice() }
-        withDoses.entries.forEachIndexed { gi, (member, list) ->
+        if (doses.isNotEmpty() && data.settings.reminders) item(key = "perm") { PermissionNotice() }
+        byMember.entries.forEachIndexed { gi, (member, list) ->
             item(key = "m-${member.id}") {
                 val st = look()
                 val hPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
@@ -181,26 +182,9 @@ fun TodayScreen(
                             hPad = hPad,
                         )
                     }
+                    if (list.isNotEmpty()) RowDivider(hPad)
+                    DrinkQuickEntry(vm, member, data.settings.drinkChoices, drinks[member.id] ?: 0)
                     Spacer(Modifier.height(Space.s))
-                }
-            }
-        }
-        if (idle.isNotEmpty()) {
-            item(key = "idle") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ScreenPad, vertical = Space.l),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-                        idle.take(4).forEach { m -> Avatar(m, 28.dp, Modifier.border(2.dp, p.paper, CircleShape)) }
-                    }
-                    Spacer(Modifier.width(Space.m))
-                    Text(
-                        "${idle.joinToString(", ") { it.name }} · 오늘은 챙길 게 없어요",
-                        style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-                    )
                 }
             }
         }
@@ -458,7 +442,7 @@ private fun MemberHeader(member: Member, list: List<Dose>, hPad: Dp) {
                     Spacer(Modifier.width(Space.xs))
                     Text("다 챙겼어요", style = MaterialTheme.typography.labelLarge, color = p.done)
                 }
-            } else {
+            } else if (n > 0) {
                 Text(
                     if (st == AppStyle.BOLD) "${n - t}개 남음" else "$t/$n",
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
@@ -466,7 +450,7 @@ private fun MemberHeader(member: Member, list: List<Dose>, hPad: Dp) {
                 )
             }
         }
-        StyleProgress(t, n, bar)
+        if (n > 0) StyleProgress(t, n, bar)
         Spacer(Modifier.height(Space.xs))
     }
 }

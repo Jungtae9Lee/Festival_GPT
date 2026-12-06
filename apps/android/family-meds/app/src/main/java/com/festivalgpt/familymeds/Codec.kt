@@ -28,6 +28,12 @@ object Codec {
         })
         o.put("intakes", JSONObject().apply { d.intakes.forEach { (k, v) -> put(k, v) } })
         o.put("checkedBy", JSONObject().apply { d.checkedBy.forEach { (k, v) -> put(k, v) } })
+        o.put("drinks", JSONArray().apply {
+            d.drinks.values.forEach { drink ->
+                put(JSONObject().put("id", drink.id).put("memberId", drink.memberId)
+                    .put("day", drink.day).put("type", drink.type).put("at", drink.at).put("by", drink.by))
+            }
+        })
         d.family?.let { f ->
             o.put("family", JSONObject().apply {
                 put("id", f.familyId); put("name", f.name)
@@ -46,6 +52,9 @@ object Codec {
             put("slotDefaults", d.settings.slotDefaults)
             put("customNames", JSONArray(d.settings.customNames))
             put("hiddenNames", JSONArray(d.settings.hiddenNames.toList()))
+            put("drinkCustom", JSONArray(d.settings.drinkChoices.custom))
+            put("drinkHidden", JSONArray(d.settings.drinkChoices.hidden.toList()))
+            put("drinkLast", d.settings.drinkChoices.last)
             put("slots", JSONObject().apply { d.settings.slotMinutes.forEach { (s, v) -> put(s.name, v) } })
         })
         return o.toString()
@@ -89,6 +98,11 @@ object Codec {
             // 이 값이 없던 v0.7 이하 데이터는 1 → 앱이 켜질 때 SlotDefaults.migrate
             slotDefaults = s?.optInt("slotDefaults", 1) ?: SlotDefaults.CURRENT,
             customNames = s?.optJSONArray("customNames").strings().map { NameChips.clean(it) }.filter { it.isNotEmpty() }.distinct(),
+            drinkChoices = DrinkChoices(
+                s?.optJSONArray("drinkCustom").strings(),
+                s?.optJSONArray("drinkHidden").strings().toSet(),
+                s?.optString("drinkLast").orEmpty(),
+            ),
             hiddenNames = s?.optJSONArray("hiddenNames").strings().map { NameChips.clean(it) }.filter { it.isNotEmpty() }.toSet(),
         )
         val checkedBy = HashMap<String, String>()
@@ -102,7 +116,13 @@ object Codec {
                 )
             }
         }
-        return AppData(members, meds, intakes, checkedBy, settings, family)
+        val drinks = o.optJSONArray("drinks").objects().mapNotNull { j ->
+            runCatching {
+                Drink(j.getString("id"), j.getString("memberId"), j.getLong("day"),
+                    j.getString("type"), j.getLong("at"), j.optString("by"))
+            }.getOrNull()
+        }.associateBy { it.id }
+        return AppData(members, meds, intakes, checkedBy, settings, family, drinks)
     }
 
     private fun JSONArray?.strings(): List<String> =

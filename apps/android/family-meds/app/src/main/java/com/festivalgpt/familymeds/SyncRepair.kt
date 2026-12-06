@@ -48,6 +48,11 @@ object SyncRepair {
     fun createDenied(op: FamilySchema.Op.Create, server: Map<String, Any?>?, readDenied: Boolean, readFailed: Boolean = false): CreateOutcome {
         if (readDenied) return CreateOutcome.ACCESS_LOST
         if (readFailed || server == null) return CreateOutcome.REJECTED
+        if (FamilySchema.isDrinkId(op.id)) {
+            val mine = FamilySchema.drinkFrom(op.id, op.data)
+            return if (mine != null && mine == FamilySchema.drinkFrom(op.id, server))
+                CreateOutcome.DUPLICATE else CreateOutcome.REJECTED
+        }
         val mine = FamilySchema.doseFrom(op.data)?.first
         val theirs = FamilySchema.doseFrom(server)?.first
         return if (mine != null && mine == theirs) CreateOutcome.DUPLICATE else CreateOutcome.REJECTED
@@ -61,6 +66,8 @@ object SyncRepair {
         op.collection == FamilySchema.PEOPLE ->
             old.members.indexOfFirst { it.id == op.id }.takeIf { it >= 0 }?.let { FamilySchema.personDoc(old.members[it], it) }
         op.collection == FamilySchema.MEDS -> old.meds.firstOrNull { it.id == op.id }?.let(FamilySchema::medDoc)
+        op.collection == FamilySchema.LOGS && FamilySchema.isDrinkId(op.id) ->
+            old.drinks[op.id]?.let { mapOf("at" to it.at) }
         op.collection == FamilySchema.LOGS ->
             old.intakes.entries.firstOrNull { FamilySchema.logId(it.key) == op.id }?.let { mapOf("at" to it.value) }
         else -> null
@@ -69,13 +76,16 @@ object SyncRepair {
     /** 이 쓰기가 성공했다면 서버 문서가 가졌을 값(비교할 필드만). 지우기면 null. */
     fun intended(op: FamilySchema.Op): Map<String, Any?>? = when (op) {
         is FamilySchema.Op.Put -> op.data
-        is FamilySchema.Op.Create -> mapOf("at" to op.data["at"])
+        is FamilySchema.Op.Create -> if (FamilySchema.isDrinkId(op.id)) op.data - "byUid"
+            else mapOf("at" to op.data["at"])
         is FamilySchema.Op.Update -> op.fields
         is FamilySchema.Op.UpdateFamily -> op.fields
         is FamilySchema.Op.Delete -> null
     }
 
     private fun compareKeys(op: FamilySchema.Op, base: Map<String, Any?>?): Set<String> = when {
+        op.collection == FamilySchema.LOGS && op is FamilySchema.Op.Create && FamilySchema.isDrinkId(op.id) ->
+            intended(op).orEmpty().keys
         op.collection == FamilySchema.LOGS -> setOf("at")
         else -> (intended(op)?.keys.orEmpty() + base?.keys.orEmpty())
     }
@@ -184,6 +194,10 @@ object SyncRepair {
             FamilySchema.PEOPLE -> members[op.id]?.name ?: "가족"
             FamilySchema.MEDS -> medName(op.id)
             FamilySchema.LOGS -> {
+                if (FamilySchema.isDrinkId(op.id)) {
+                    val drink = new.drinks[op.id] ?: old.drinks[op.id] ?: return "음료"
+                    return "${members[drink.memberId]?.name ?: "가족"} · ${drink.type} · ${AppViewModel.clockOf(drink.at)}"
+                }
                 val key = (new.intakes.keys + old.intakes.keys).firstOrNull { FamilySchema.logId(it) == op.id }
                     ?: (op as? FamilySchema.Op.Create)?.data?.let { FamilySchema.doseFrom(it)?.first }
                 val parsed = key?.let(Schedule::parseKey) ?: return "복약 기록"
