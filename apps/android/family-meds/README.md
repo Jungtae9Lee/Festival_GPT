@@ -107,11 +107,19 @@ cd apps/android/family-meds
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest      # 단위 테스트 131개
-./gradlew connectedDebugAndroidTest   # 기기 화면 테스트 4개(DoseRowTest, TimeEntryTest, 에뮬레이터·기기 필요)
+./gradlew connectedDebugAndroidTest   # 기기 화면 테스트(DoseRowTest, TimeEntryTest, 에뮬레이터·기기 필요)
 ./gradlew assembleDebug -PfirebaseEmulatorHost=10.0.2.2   # Firebase 에뮬레이터에 붙는 디버그 빌드(개발용)
 cd rules-test && npm install && npm test                  # 보안 규칙 테스트 23개 (Firebase 에뮬레이터, Java 21+)
 ./gradlew assembleRelease        # R8 축소 빌드 (서명 전)
 ```
+
+## v0.9.9 — 복약 카드의 '수정'·'취소'를 '✓ 먹었음' 곁으로
+
+- 먹은 뒤 복약 카드(오늘 탭·기록 탭)에서 따로 한 줄을 쓰던 '시간 수정'·'기록 취소'를 물·음료 기록과 같은 작은 **수정**·**취소** 버튼으로(누르는 곳 48dp, 읽기 이름 '로운 철분 복약 시간 수정'·'로운 철분 기록 취소'). 카드가 한 줄 줄어듦.
+  - 큰 글자: '✓ 먹었음' 버튼과 같은 줄 오른쪽(좁으면 다음 줄로 접힘).
+  - 보통 글자: '✓ 먹었음'이 글 오른쪽 끝에 있어 그 오른쪽 자리가 없으므로, 바로 아래 '✓ 복약 완료 · 오후 9:09' 줄 오른쪽 끝(버튼 바로 밑). 기록 탭 보통 글자도 오늘 탭처럼 기록 정보가 카드 오른쪽 끝까지 쓰도록 정리.
+- '✓ 복약 완료 · 시각', '○○가 기록'은 그대로.
+- 확인: 단위 테스트 138개, 기기 화면 테스트 18개(DoseRowTest에 먹은 뒤 버튼 위치·48dp 검사 추가) 통과, 스크린샷 `screenshots/44_v099_today.png`, `45_v099_history.png`, `46_v099_history_bigtext.png`, `47_v099_today_bigtext.png`(글자 크기 1.5).
 
 ## v0.9.8 — 물·음료 기록 한 줄, 기록 탭 '먹자'·'✓ 먹었음'
 

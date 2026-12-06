@@ -492,9 +492,11 @@ fun josaIGa(word: String): String {
  * 복용 한 줄 (오늘 탭·기록 탭 공용, v0.4 → v0.9 정리).
  *  - 약 이름 + 한 줄 설명("아침 오전 9:00 · 1알 · 식후"), 오른쪽 복약 버튼.
  *  - 아직이면 '먹자' 버튼을 한 번 눌러 그 순간 시각으로 바로 기록 → 실행 취소 스낵바. 줄의 글은 누르는 곳이 아니다(round2).
- *  - 기록했으면 '복약 완료 · 오후 9:36' · 기록한 사람과 '시간 수정' '기록 취소'(바로 지우고 되돌리기).
+ *  - 기록했으면 '복약 완료 · 오후 9:36' · 기록한 사람과 작은 '수정' '취소'(바로 지우고 되돌리기).
+ *    (v0.9.9) '수정' '취소'는 '✓ 먹었음' 버튼 곁(큰 글자: 같은 줄 오른쪽, 보통: 바로 아래 오른쪽 끝)이라 따로 한 줄을 쓰지 않는다.
  *  - 약 이름은 기록 뒤에도 흐려지거나 줄이 그어지지 않는다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DoseRow(
     dose: Dose,
@@ -541,19 +543,25 @@ fun DoseRow(
         Spacer(Modifier.height(2.dp))
         Text(doseMeta(dose, showMember), style = MaterialTheme.typography.bodyMedium, color = p.ink3)
     }
+    val onEditTime = { editing = true }
+    val onCancel = { changedHere[0] = true; onUnmark() }
     val taken: @Composable () -> Unit = {
         if (dose.taken) {
             // 다른 가족이 기록한 순간에는 기록 정보가 살짝 밀려 들어온다
             val slide = if (g in 0f..1f) 1f - easeOutCubic((g / 0.4f).coerceAtMost(1f)) else 0f
             TakenInfo(
                 dose, doseDay, recorder,
-                onEditTime = { editing = true },
-                onCancel = { changedHere[0] = true; onUnmark() },
+                onEditTime = onEditTime,
+                onCancel = onCancel,
+                actionsHere = !big,
                 modifier = Modifier
-                    .padding(top = Space.s)
+                    .padding(top = if (big) Space.s else 0.dp)
                     .graphicsLayer { translationX = -24.dp.toPx() * slide; alpha = 1f - slide },
             )
         }
+    }
+    val readTexts = Modifier.semantics(mergeDescendants = true) {
+        stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음"
     }
     Row(
         Modifier
@@ -567,36 +575,29 @@ fun DoseRow(
             Avatar(dose.member, 32.dp, Modifier.align(Alignment.Top).padding(top = Space.l))
             Spacer(Modifier.width(Space.m))
         }
-        if (!showMember) {
+        if (big) {
+            // 큰 글자: 글은 줄 전체 폭으로, 그 아래 '✓ 먹었음'과 (v0.9.9) 같은 줄 오른쪽에 작은 '수정' '취소'
             Column(Modifier.weight(1f).padding(vertical = Space.m)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        Modifier.weight(1f).semantics(mergeDescendants = true) {
-                            stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음"
-                        },
-                        content = texts,
-                    )
-                    Spacer(Modifier.width(Space.s))
-                    MarkButton(dose.taken, onClick = if (dose.taken) null else mark, a11y = markLabel, labeled = true)
+                Column(readTexts, content = texts)
+                Spacer(Modifier.height(Space.s))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    MarkButton(dose.taken, onClick = if (dose.taken) null else mark, a11y = markLabel, alignStart = true, labeled = true)
+                    if (dose.taken) DoseRecordActions(dose, onEditTime, onCancel)
                 }
                 taken()
             }
-        } else if (big) {
-            // 큰 글자: 글은 줄 전체 폭으로, 버튼·기록 정보는 그 아래로
-            Column(Modifier.weight(1f).padding(vertical = Space.m)) {
-                Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음" }, content = texts)
-                Spacer(Modifier.height(Space.s))
-                MarkButton(dose.taken, onClick = if (dose.taken) null else mark, a11y = markLabel, alignStart = true, labeled = true)
-                taken()
-            }
         } else {
+            // 보통 글자: 글 오른쪽에 복약 버튼, (v0.9.9) 작은 '수정' '취소'는 그 바로 아래 '복약 완료' 줄 오른쪽 끝
             Column(Modifier.weight(1f).padding(vertical = Space.m)) {
-                Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음" }, content = texts)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).then(readTexts), content = texts)
+                    Spacer(Modifier.width(if (showMember) Space.m else Space.s))
+                    MarkButton(dose.taken, onClick = if (dose.taken) null else mark, compact = showMember, a11y = markLabel, labeled = true)
+                }
                 taken()
-            }
-            Spacer(Modifier.width(Space.m))
-            Box(Modifier.align(if (dose.taken) Alignment.Top else Alignment.CenterVertically).padding(top = if (dose.taken) Space.m else 0.dp)) {
-                MarkButton(dose.taken, onClick = if (dose.taken) null else mark, compact = showMember, a11y = markLabel, labeled = true)
             }
         }
     }

@@ -19,6 +19,14 @@ class Round2UiTest {
     }
 
     @Test
+    fun doseRecordActionsReadWhoWhatAndAction() {
+        // (v0.9.9) 보이는 글은 작은 '수정' '취소', 읽기 이름은 누구의 어떤 약인지 + '시간 수정' / '기록 취소'
+        val d = Dose(Member("r", "로운"), Med("i", "r", "철분", amount = "2알"), DoseTime(minute = 20 * 60), 20 * 60, "k", takenAt = 1L)
+        assertEquals("로운 철분 복약 시간 수정", doseEditTimeA11y(d))
+        assertEquals("로운 철분 기록 취소", doseCancelA11y(d))
+    }
+
+    @Test
     fun slotTimesKeepAmPm() {
         val s = Settings(slotMinutes = mapOf(Slot.EVENING to 8 * 60))
         // 저녁을 실수로 오전 8시로 바꿨으면 그대로 드러난다

@@ -68,7 +68,7 @@ import kotlin.math.sin
 /*
  * (v0.4) 복용 기록 표시와 고치기. v0.9에서 모양·흐름을 다듬었다.
  *  - '먹었음'은 한 번 눌러 바로 기록(시각 선택 없음) + 실행 취소 스낵바.
- *  - 기록한 줄: '복약 완료 · 오후 9:36' · '아들이 기록'과 작은 버튼 '시간 수정' · '기록 취소'.
+ *  - 기록한 줄: '복약 완료 · 오후 9:36' · '아들이 기록'. 작은 '수정' · '취소'는 '✓ 먹었음' 버튼 곁에(v0.9.9).
  *  - 시간 수정은 바텀시트(날짜는 어제·오늘 같은 버튼으로, 시각은 시계), 기록 취소는 바로 지우고 '되돌리기'.
  */
 
@@ -123,8 +123,26 @@ fun editedTakenAt(day: LocalDate, minute: Int, nowMs: Long, zone: ZoneId = ZoneI
     return if (ms > nowMs + 59_000) null else ms
 }
 
-/** 기록한 줄 아래: '✓ 복약 완료 · 오후 9:36', 기록한 사람, 그리고 '시간 수정' '기록 취소' */
-@OptIn(ExperimentalLayoutApi::class)
+/** (v0.9.9) 복약 기록 작은 버튼의 읽기 이름: 누구의 어떤 약인지 + '시간 수정' / '기록 취소' */
+fun doseEditTimeA11y(dose: Dose): String = "${dose.member.name} ${dose.med.name} 복약 시간 수정"
+fun doseCancelA11y(dose: Dose): String = "${dose.member.name} ${dose.med.name} 기록 취소"
+
+/** (v0.9.9) 기록한 줄의 작은 '수정' '취소'(물·음료 기록과 같은 모양, 누르는 곳 48dp) */
+@Composable
+fun DoseRecordActions(dose: Dose, onEditTime: () -> Unit, onCancel: () -> Unit) {
+    val p = pal()
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        RecordAction("수정", p.ink, onEditTime, a11y = doseEditTimeA11y(dose))
+        RecordAction("취소", p.ink2, onCancel, a11y = doseCancelA11y(dose))
+    }
+}
+
+/**
+ * 기록한 줄 아래: '✓ 복약 완료 · 오후 9:36', 기록한 사람.
+ * (v0.9.9) 작은 '수정' '취소'는 따로 한 줄을 차지하지 않는다:
+ *  - [actionsHere] true(보통 글자): '복약 완료' 줄 오른쪽 끝 = 위의 '✓ 먹었음' 버튼 바로 아래.
+ *  - false(큰 글자): 버튼은 '✓ 먹었음' 버튼 오른쪽에 따로 그린다(DoseRow).
+ */
 @Composable
 fun TakenInfo(
     dose: Dose,
@@ -133,35 +151,34 @@ fun TakenInfo(
     onEditTime: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    actionsHere: Boolean = true,
 ) {
     val p = pal()
     val at = dose.takenAt ?: return
     Column(modifier) {
-        // '복약 완료 · 오후 2:33'을 한 덩어리로: 큰 글자에서도 '복약 완료 ·'와 시각이 따로 떨어지지 않게 (round2)
-        Row(verticalAlignment = Alignment.Top) {
-            Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.padding(top = 2.dp).size(16.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(
-                takenSummary(at, doseDay),
-                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = p.done,
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // '복약 완료 · 오후 2:33'을 한 덩어리로: 큰 글자에서도 '복약 완료 ·'와 시각이 따로 떨어지지 않게 (round2)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+                Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    takenSummary(at, doseDay),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = p.done,
+                )
+            }
+            if (actionsHere) {
+                Spacer(Modifier.width(Space.xs))
+                DoseRecordActions(dose, onEditTime, onCancel)
+            }
         }
         val who = recorderLabel(dose, recorder)
         if (who != null && recorder != null) {
-            Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = if (actionsHere) 0.dp else Space.xs), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(recorder, 20.dp)
                 Spacer(Modifier.width(6.dp))
                 Text(who, style = MaterialTheme.typography.labelMedium, color = p.ink2)
             }
-        }
-        // 작은 회색 면 버튼: 글자 시작선이 위 줄과 맞고, 누르는 높이는 48dp
-        FlowRow(
-            Modifier.padding(top = Space.xs),
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            RecordAction("시간 수정", p.ink, onEditTime, a11y = "${dose.med.name} 복약 시간 수정")
-            RecordAction("기록 취소", p.ink2, onCancel, a11y = "${dose.med.name} 기록 취소")
         }
     }
 }

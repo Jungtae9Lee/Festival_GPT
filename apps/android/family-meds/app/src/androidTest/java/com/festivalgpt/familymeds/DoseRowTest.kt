@@ -1,6 +1,7 @@
 package com.festivalgpt.familymeds
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
@@ -60,6 +61,46 @@ class DoseRowTest {
         rule.waitForIdle()
         assertEquals(1, marks)
     }
+
+    /**
+     * (v0.9.9) 먹은 뒤: 작은 '수정' '취소'가 따로 한 줄을 쓰지 않는다.
+     * 큰 글자는 '✓ 먹었음'과 같은 줄('복약 완료' 위), 보통 글자는 '복약 완료' 줄 오른쪽 끝. 누르는 곳 48dp, 읽기 이름 '… 시간 수정'·'… 기록 취소'.
+     */
+    private fun checkTaken(size: TextSize) {
+        var cancels = 0
+        val dose = Schedule.dosesOn(data, day).first().copy(takenAt = day.atTime(9, 5).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), takenBy = "m")
+        rule.setContent {
+            FamilyMedsTheme(textSize = size) {
+                DoseRow(dose, day, day, mom, onMark = {}, onSetTime = {}, onUnmark = { cancels++ })
+            }
+        }
+        val edit = rule.onNodeWithText("수정", useUnmergedTree = true)
+        val cancel = rule.onNodeWithText("취소", useUnmergedTree = true)
+        val done = rule.onNodeWithText("복약 완료", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val e = edit.getUnclippedBoundsInRoot()
+        val c = cancel.getUnclippedBoundsInRoot()
+        // 둘은 같은 줄, '취소'가 오른쪽
+        assertEquals(e.top.value, c.top.value, 1f)
+        assert(c.left > e.left)
+        if (size == TextSize.MAX) assert(e.bottom <= done.top) { "큰 글자: '먹었음' 줄에 있어야 함" }
+        else assert(e.top < done.bottom && e.bottom > done.top) { "보통 글자: '복약 완료' 줄에 있어야 함" }
+        assertEquals("엄마 비타민 B 복약 시간 수정", doseEditTimeA11y(dose))
+        assertEquals("엄마 비타민 B 기록 취소", doseCancelA11y(dose))
+        // 누르는 곳(48dp)은 글자를 감싼 부모 버튼
+        rule.onAllNodes(hasClickAction()).assertCountEquals(2)
+        rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach {
+            assert(it.size.height >= with(rule.density) { 48.dp.roundToPx() })
+        }
+        cancel.performClick()
+        rule.waitForIdle()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun takenActionsShareRow_normalText() = checkTaken(TextSize.NORMAL)
+
+    @Test
+    fun takenActionsShareRow_maxText() = checkTaken(TextSize.MAX)
 
     @Test
     fun onlyTheButtonMarks_normalText() = check(TextSize.NORMAL)
