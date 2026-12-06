@@ -55,6 +55,7 @@ object Codec {
             put("drinkCustom", JSONArray(d.settings.drinkChoices.custom))
             put("drinkHidden", JSONArray(d.settings.drinkChoices.hidden.toList()))
             put("drinkLast", d.settings.drinkChoices.last)
+            if (d.settings.localMeId.isNotEmpty()) put("localMe", d.settings.localMeId)
             put("slots", JSONObject().apply { d.settings.slotMinutes.forEach { (s, v) -> put(s.name, v) } })
         })
         return o.toString()
@@ -103,6 +104,7 @@ object Codec {
                 s?.optJSONArray("drinkHidden").strings().toSet(),
                 s?.optString("drinkLast").orEmpty(),
             ),
+            localMeId = s?.optString("localMe").orEmpty(),
             hiddenNames = s?.optJSONArray("hiddenNames").strings().map { NameChips.clean(it) }.filter { it.isNotEmpty() }.toSet(),
         )
         val checkedBy = HashMap<String, String>()

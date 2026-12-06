@@ -2,6 +2,8 @@ package com.festivalgpt.familymeds
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -22,13 +24,16 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * (v0.9.3) 사람별 물·음료: 물은 칩 없이 한 번 눌러 바로, 음료는 고른 종류로 한 번 눌러 기록.
+ * (v0.9.3) 사람별 물·음료: 물은 칩 없이 한 번 눌러 바로 기록.
+ * (v0.9.4) 음료는 v0.9.2처럼 마실 때마다 종류를 고른다: '음료 마시기'를 누르면 종류 칩이 펼쳐지고,
+ * 칩을 누르면 그 음료로 지금 시각에 기록, 목록에 없으면 직접 적어 추가하면서 바로 기록한다.
  * 둘 다 마신 시각(지금)이 남고 스낵바 '되돌리기'로 취소한다. 의무가 아니라서 진행률·알림에는 넣지 않는다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DrinkQuickEntry(vm: AppViewModel, member: Member, choices: DrinkChoices, counts: DrinkStats.Counts) {
     var expanded by rememberSaveable(member.id) { mutableStateOf(false) }
-    val selected = choices.selected
+    var draft by rememberSaveable(member.id) { mutableStateOf("") }
     val p = pal()
     Column(
         Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.m),
@@ -47,10 +52,10 @@ internal fun DrinkQuickEntry(vm: AppViewModel, member: Member, choices: DrinkCho
         }
         val drink: @Composable (Modifier) -> Unit = { m ->
             AppButton(
-                "음료 마시기",
-                { if (selected != null) vm.recordDrink(member, selected) else expanded = true }, m,
-                kind = BtnKind.SECONDARY, icon = AppIcons.Mug,
-                a11y = if (selected != null) "${member.name} $selected 한 잔 기록" else "${member.name} 음료 종류 고르기",
+                if (expanded) "음료 닫기" else "음료 마시기",
+                { expanded = !expanded }, m,
+                kind = if (expanded) BtnKind.PRIMARY else BtnKind.SECONDARY, icon = AppIcons.Mug,
+                a11y = if (expanded) "${member.name} 음료 종류 닫기" else "${member.name} 음료 종류 골라 기록",
             )
         }
         // 큰 글자에서는 두 버튼을 위아래로
@@ -61,11 +66,32 @@ internal fun DrinkQuickEntry(vm: AppViewModel, member: Member, choices: DrinkCho
                 water(Modifier.weight(1f)); drink(Modifier.weight(1f))
             }
         }
-        TextAction(
-            if (expanded) "음료 종류 닫기" else "음료: ${selected ?: "고르기"} · 종류 바꾸기",
-            { expanded = !expanded }, color = p.ink3,
-        )
-        if (expanded) DrinkChoiceEditor(vm, choices) { expanded = false }
+        if (expanded) {
+            Text("어떤 음료를 마셨어요? 누르면 지금 시각으로 기록해요", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                choices.visible.forEach { name ->
+                    Chip(name, choices.last == name, {
+                        vm.setSettings { it.copy(drinkChoices = it.drinkChoices.choose(name)) }
+                        vm.recordDrink(member, name)
+                        expanded = false
+                    }, modifier = Modifier.semantics { contentDescription = "${member.name} $name 한 잔 기록" })
+                }
+            }
+            OutlinedTextField(
+                draft, { draft = it.take(NameChips.MAX_LEN) }, Modifier.fillMaxWidth(),
+                label = { Text("직접 적기 (예: 녹차)") }, singleLine = true,
+            )
+            AppButton("추가하고 기록", {
+                val name = NameChips.clean(draft)
+                vm.setSettings { it.copy(drinkChoices = it.drinkChoices.choose(name)) }
+                vm.recordDrink(member, name)
+                draft = ""
+                expanded = false
+            }, Modifier.fillMaxWidth(), kind = BtnKind.SECONDARY,
+                enabled = NameChips.clean(draft).let { it.isNotEmpty() && !Drink.isWaterType(it) },
+                a11y = "${member.name} 적은 음료 추가하고 한 잔 기록")
+            Text("목록 정리(숨기기·되살리기)는 설정 → 음료 종류 빠른 선택에서 해요", style = MaterialTheme.typography.bodySmall, color = p.ink3)
+        }
     }
 }
 

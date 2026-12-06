@@ -23,8 +23,8 @@ android {
         applicationId = "com.festivalgpt.familymeds"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.9.3"
+        versionCode = 13
+        versionName = "0.9.4"
         buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

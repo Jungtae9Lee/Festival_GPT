@@ -14,7 +14,7 @@ class AvatarTest {
             "🐶" to AvatarKind.DOG, "🐱" to AvatarKind.CAT, "🌱" to AvatarKind.SPROUT,
         )
         expect.forEach { (emoji, kind) -> assertEquals(emoji, kind, AvatarKind.of(emoji)) }
-        assertEquals(15, AvatarKind.entries.size)
+        assertEquals(21, AvatarKind.entries.size)
     }
 
     /** (v0.9.3) 새 동물 4가지는 뒤에 붙여, 예전 11가지 값과 순서·뜻이 그대로 */

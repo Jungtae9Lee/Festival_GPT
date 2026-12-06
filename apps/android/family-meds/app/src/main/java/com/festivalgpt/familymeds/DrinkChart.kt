@@ -85,6 +85,15 @@ fun DrinkCharts(data: AppData, member: Member?, today: LocalDate, date: LocalDat
                 WeekBars(bars, today, c, Modifier.clearAndSetSemantics {
                     contentDescription = "$who 최근 7일 막대그래프. " + DrinkStats.weekSummary(bars, today)
                 })
+                // (v0.9.4) 어떤 음료를 마셨는지 이름으로
+                val kinds = DrinkStats.typeLine(DrinkStats.typeTotals(data, today, member?.id))
+                if (kinds.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.padding(top = 6.dp).size(10.dp).clip(CircleShape).background(c.other))
+                        Spacer(Modifier.width(6.dp))
+                        Text("최근 7일 음료: $kinds", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+                    }
+                }
                 Spacer(Modifier.height(Space.s))
                 Text("${DrinkStats.dayName(date, today)} 마신 시각", style = MaterialTheme.typography.titleMedium)
                 if (sips.isEmpty()) {
@@ -93,6 +102,15 @@ fun DrinkCharts(data: AppData, member: Member?, today: LocalDate, date: LocalDat
                     DayDots(sips, c, Modifier.clearAndSetSemantics {
                         contentDescription = "$who " + DrinkStats.daySummary(sips, date, today)
                     })
+                    // (v0.9.4) 그날 마신 음료 이름과 시각 (TalkBack은 위 그래프 요약에 이미 들어 있음)
+                    val named = sips.filterNot { it.water }
+                    if (named.isNotEmpty()) {
+                        Text(
+                            named.joinToString(" · ") { "${DrinkStats.clock(it.minute)} ${it.type}" },
+                            style = MaterialTheme.typography.bodyMedium, color = p.ink2,
+                            modifier = Modifier.clearAndSetSemantics { },
+                        )
+                    }
                 }
             }
         }

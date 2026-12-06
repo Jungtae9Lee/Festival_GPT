@@ -11,6 +11,9 @@ package com.festivalgpt.familymeds
  * (v0.9.3) 파스텔 동물 4가지 — 노란 리본 토끼, 구름 강아지, 윙크하는 검은 고양이, 분홍 아기 양.
  * 모두 이 앱에서 새로 그린 캐릭터이고 기존 캐릭터(산리오 등)의 모양을 따르지 않는다:
  * 리본은 토끼 귀에, 모든 동물에 입이 있고, 두건·해골·긴 늘어진 귀는 쓰지 않는다.
+ * (v0.9.4) 고양이 6가지 — 줄무늬 치즈냥, 턱시도냥(가족 색 나비넥타이), 삼색냥, 왕관 쓴 회색냥, 털모자 쓴 초코냥, 이마에 별 무늬 냥.
+ * 기존 캐릭터(헬로키티 등)를 떠올리지 않도록: 흰 얼굴을 쓰지 않고(삼색냥도 크림 바탕+무늬), 귀에 리본을 달지 않고,
+ * 코는 분홍·갈색(노란 코 없음), 수염은 많아야 두 쌍, 모두 벌린 입·웃는 입 등 표정이 있다.
  * 바탕 동그라미(가족 색)는 그리는 쪽에서 깔고 동그라미 밖은 잘라 낸다.
  *
  * 저장·공유 값([Member.icon])은 v0.4와 같은 이모지 문자열 그대로다(예: "👩").
@@ -35,7 +38,15 @@ enum class AvatarKind(val id: String, val label: String) {
     BUNNY("🐰", "리본 토끼"),
     PUPPY("🐩", "구름 강아지"),
     BLACK_CAT("🐈‍⬛", "장난 고양이"),
-    LAMB("🐑", "분홍 아기 양");
+    LAMB("🐑", "분홍 아기 양"),
+    // v0.9.4 고양이 친구 6가지 (이 앱에서 새로 그린 오리지널 캐릭터, 모두 입과 표정이 있다).
+    // 저장 값은 "🐈 + ZWJ + 특징 이모지": v0.9.3 앱은 ZWJ 앞 글자(🐈)를 보고 '고양이' 그림으로 그린다.
+    TABBY_CAT("🐈‍🧀", "줄무늬 치즈냥"),
+    TUXEDO_CAT("🐈‍🤵", "턱시도냥"),
+    CALICO_CAT("🐈‍🍡", "삼색냥"),
+    CROWN_CAT("🐈‍👑", "왕관 회색냥"),
+    BEANIE_CAT("🐈‍🧢", "모자 초코냥"),
+    STAR_CAT("🐈‍⭐", "별무늬 냥");
 
     val layers: List<AvatarLayer> get() = AvatarArt.layers(this)
 
@@ -72,6 +83,8 @@ enum class AvatarKind(val id: String, val label: String) {
             "daughter" to DAUGHTER, "son" to SON, "baby" to BABY, "person" to PERSON,
             "dog" to DOG, "cat" to CAT, "sprout" to SPROUT,
             "bunny" to BUNNY, "puppy" to PUPPY, "black_cat" to BLACK_CAT, "lamb" to LAMB,
+            "tabby_cat" to TABBY_CAT, "tuxedo_cat" to TUXEDO_CAT, "calico_cat" to CALICO_CAT,
+            "crown_cat" to CROWN_CAT, "beanie_cat" to BEANIE_CAT, "star_cat" to STAR_CAT,
             // 비슷한 이모지
             "🧓" to GRANDPA, "🧒" to PERSON, "👱" to PERSON, "🙂" to PERSON, "😀" to PERSON, "😊" to PERSON,
             "👸" to DAUGHTER, "🤴" to SON, "👼" to BABY, "🍼" to BABY,
@@ -102,6 +115,8 @@ enum class AvatarPaint(val argb: Long) {
     CLOUD(0xFFFFFFFF), CLOUD_SHADE(0xFFD3E1F2), PUP_EAR(0xFFF2D3AE), NOSE(0xFF5B3B33),
     CAT_BLACK(0xFF35323C), CAT_BLACK_SHINE(0xFF4C4856), EYE_YELLOW(0xFFF7D560), WHISKER(0xFFCFCAD8),
     WOOL_PINK(0xFFFAC4D5), WOOL_PINK_SHADE(0xFFEDA6BE), LAMB_FACE(0xFFFFF5EC), PINK_DEEP(0xFFF28AA0),
+    MOUTH_IN(0xFF9A3B3E), CAT_GRAY(0xFFB7BDCB), CAT_GRAY_DARK(0xFF8E96A8), CAT_CHOCO(0xFF8A6450), CAT_CHOCO_DARK(0xFF6E4C3B),
+    CALICO_BASE(0xFFFFEFD8), CAT_LAVENDER(0xFFCDBEF2), CAT_LAVENDER_DARK(0xFFB3A0E6), EYE_GREEN(0xFF9AD67E),
     LEAF(0xFF6CC56B), LEAF_DARK(0xFF3F9E4C), POT(0xFFE07B52), POT_RIM(0xFFC4613C), SOIL(0xFF6B4636),
 }
 
@@ -130,6 +145,32 @@ object AvatarArt {
     private const val NECK = "M20.6 29h6.8v6.4q-3.4 2.6-6.8 0Z"
     private const val CHILD_BODY = "M10 50C10 42.4 16.2 37.6 24 37.6S38 42.4 38 50Z"
     private const val CHILD_NECK = "M21.2 31h5.6v7q-2.8 2-5.6 0Z"
+
+    /** (v0.9.4) 고양이 공통: 뾰족 귀(안쪽 분홍)와 둥근 얼굴. 귀 색을 따로 줄 수 있다(삼색냥) */
+    private fun catHead(fur: AvatarPaint, leftEar: AvatarPaint = fur, rightEar: AvatarPaint = fur) = listOf(
+        f("M13.4 24L13.8 10.2L23 16.4Z", leftEar),
+        f("M34.6 24L34.2 10.2L25 16.4Z", rightEar),
+        f("M15.4 19.4L15.6 13.6L19.6 16.4Z", AvatarPaint.PINK),
+        f("M32.6 19.4L32.4 13.6L28.4 16.4Z", AvatarPaint.PINK),
+        f(ellipse(24f, 27.4f, 12.2f, 11.2f), fur),
+    )
+    private val CAT_NOSE = "M22.6 29.7h2.8l-1.4 1.6Z"
+    /** 활짝 벌린 웃는 입(+혀) */
+    private fun catGrin(tongue: Boolean = true) = buildList {
+        add(f("M21.2 31.9Q24 32.9 26.8 31.9Q26.4 35.6 24 35.8Q21.6 35.6 21.2 31.9Z", AvatarPaint.MOUTH_IN))
+        if (tongue) add(f("M22.3 34.5Q24 33.3 25.7 34.5Q25.1 35.7 24 35.8Q22.9 35.7 22.3 34.5Z", AvatarPaint.TONGUE))
+    }
+    private fun star(cx: Float, cy: Float, r1: Float, r2: Float): String {
+        val sb = StringBuilder()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) r1 else r2
+            val a = Math.toRadians(-90.0 + i * 36.0)
+            val x = cx + r * Math.cos(a).toFloat()
+            val y = cy + r * Math.sin(a).toFloat()
+            sb.append(if (i == 0) "M" else "L").append("%.2f %.2f".format(java.util.Locale.US, x, y))
+        }
+        return sb.append("Z").toString()
+    }
 
     fun layers(k: AvatarKind): List<AvatarLayer> = when (k) {
         AvatarKind.MOM -> listOf(
@@ -366,5 +407,99 @@ object AvatarArt {
                 f(circle(24f, 45f, 1.9f), AvatarPaint.GOLD),
             )
         }
+
+        AvatarKind.TABBY_CAT -> catHead(AvatarPaint.CAT_ORANGE) + listOf(
+            // 굵은 이마 줄무늬와 볼 줄무늬, 눈 감고 활짝 웃는 얼굴
+            f("M22.4 16.3h3.2l-1.6 5.4Z" + "M17.8 17.6l2.6-1 0.4 4.4Z" + "M30.2 17.6l-2.6-1-0.4 4.4Z", AvatarPaint.CAT_STRIPE),
+            f("M12 25.4l4.4 1.1-4.3 1.3Z" + "M12.3 29.6l3.9 0.4-3.6 1.6Z" + "M36 25.4l-4.4 1.1 4.3 1.3Z" + "M35.7 29.6l-3.9 0.4 3.6 1.6Z", AvatarPaint.CAT_STRIPE),
+            f(ellipse(24f, 32.2f, 6.2f, 4.6f), AvatarPaint.FUR_CREAM),
+            s("M17.4 27.4q2.2-2.8 4.4 0M26.2 27.4q2.2-2.8 4.4 0", AvatarPaint.EYE, 1.4f),
+            f(circle(16.4f, 31f, 1.9f) + circle(31.6f, 31f, 1.9f), AvatarPaint.CHEEK),
+            f(CAT_NOSE, AvatarPaint.PINK_DEEP),
+        ) + catGrin()
+
+        AvatarKind.TUXEDO_CAT -> listOf(
+            // 검은 몸에 흰 가슴, 가족 색 나비넥타이
+            f("M11 50C11 42.6 16.6 37.6 24 37.6S37 42.6 37 50Z", AvatarPaint.CAT_BLACK),
+            f("M18.6 50Q19.6 40.6 24 39.4Q28.4 40.6 29.4 50Z", AvatarPaint.WHITE),
+        ) + catHead(AvatarPaint.CAT_BLACK) + listOf(
+            f(ellipse(29f, 19.8f, 2.6f, 1.1f), AvatarPaint.CAT_BLACK_SHINE),
+            // 코에서 이마로 올라가는 흰 무늬와 흰 주둥이
+            f("M24 19.4C25.2 22.4 27.6 26 29.6 30C30.8 33.8 28 37.6 24 37.6S17.2 33.8 18.4 30C20.4 26 22.8 22.4 24 19.4Z", AvatarPaint.WHITE),
+            f(ellipse(19f, 26.6f, 2.2f, 2.5f) + ellipse(29f, 26.6f, 2.2f, 2.5f), AvatarPaint.EYE_GREEN),
+            f(ellipse(19.1f, 26.8f, 1f, 1.7f) + ellipse(29.1f, 26.8f, 1f, 1.7f), AvatarPaint.EYE),
+            f(circle(19.6f, 25.8f, 0.5f) + circle(29.6f, 25.8f, 0.5f), AvatarPaint.WHITE),
+            f(CAT_NOSE, AvatarPaint.PINK_DEEP),
+            f("M22.2 32.2Q24 33.2 25.8 32.2Q25.4 34.8 24 34.9Q22.6 34.8 22.2 32.2Z", AvatarPaint.MOUTH_IN),
+            f(circle(15.4f, 31.2f, 1.7f) + circle(32.6f, 31.2f, 1.7f), AvatarPaint.PINK_DEEP),
+            s("M9.6 29.4l5 0.8M38.4 29.4l-5 0.8", AvatarPaint.WHISKER, 0.9f),
+            f("M24 42.2L18.8 39.4V45Z" + "M24 42.2L29.2 39.4V45Z", AvatarPaint.CLOTH),
+            f("M24 42.2L18.8 39.4V45Z" + "M24 42.2L29.2 39.4V45Z", AvatarPaint.SHADOW),
+            f(circle(24f, 42.2f, 1.7f), AvatarPaint.CLOTH),
+        )
+
+        AvatarKind.CALICO_CAT -> catHead(AvatarPaint.CALICO_BASE, leftEar = AvatarPaint.CAT_ORANGE, rightEar = AvatarPaint.CAT_BLACK) + listOf(
+            // 크림 바탕에 주황·검정 얼룩(흰 얼굴 아님), 동그란 눈과 혀를 내민 웃음
+            f(ellipse(24f, 27.9f, 12.4f, 11.2f), AvatarPaint.SHADOW),
+            f(ellipse(24f, 27.4f, 12.2f, 11.2f), AvatarPaint.CALICO_BASE),
+            f("M12.4 24.4C12.2 19.2 15.8 16 20.8 16C22.6 18.8 22.2 22.8 19.8 24.8C17.6 26.6 14.2 26.4 12.4 24.4Z", AvatarPaint.CAT_ORANGE),
+            f("M28.4 16.6C31.8 16 35 18.4 35.7 22.2C33.6 23.6 30.4 23.2 28.8 21.2C27.9 19.8 27.8 17.8 28.4 16.6Z", AvatarPaint.CAT_BLACK),
+            f(circle(19.4f, 27.2f, 1.7f) + circle(28.6f, 27.2f, 1.7f), AvatarPaint.NOSE),
+            f(circle(20f, 26.5f, 0.6f) + circle(29.2f, 26.5f, 0.6f), AvatarPaint.WHITE),
+            f(circle(16.2f, 31.4f, 1.9f) + circle(31.8f, 31.4f, 1.9f), AvatarPaint.CHEEK),
+            f(CAT_NOSE, AvatarPaint.PINK_DEEP),
+        ) + catGrin()
+
+        AvatarKind.CROWN_CAT -> catHead(AvatarPaint.CAT_GRAY) + listOf(
+            // 회색 줄무늬, 금빛 왕관, 뿌듯하게 감은 눈과 ω 입
+            s("M20.4 21.2q1.2-1.6 2.4 0M25.2 21.2q1.2-1.6 2.4 0", AvatarPaint.CAT_GRAY_DARK, 1.2f),
+            f("M12.2 27.2l3.8 0.9-3.7 1.2Z" + "M35.8 27.2l-3.8 0.9 3.7 1.2Z", AvatarPaint.CAT_GRAY_DARK),
+            f("M17.6 17.6L16.8 9.4L20.6 12.8L24 7.6L27.4 12.8L31.2 9.4L30.4 17.6Z", AvatarPaint.GOLD),
+            f("M17.5 15.2h13v2.6h-13Z", AvatarPaint.RIBBON_YELLOW_DARK),
+            f(circle(16.8f, 9.4f, 1f) + circle(24f, 7.6f, 1.1f) + circle(31.2f, 9.4f, 1f), AvatarPaint.RIBBON_YELLOW),
+            f(circle(24f, 16.5f, 1.1f), AvatarPaint.RIBBON),
+            f(circle(20.4f, 16.5f, 0.7f) + circle(27.6f, 16.5f, 0.7f), AvatarPaint.CLOUD_SHADE),
+            f(ellipse(24f, 32.2f, 6f, 4.4f), AvatarPaint.HAIR_GRAY),
+            s("M17.6 26.6q1.9 1.9 3.8 0M26.6 26.6q1.9 1.9 3.8 0", AvatarPaint.EYE, 1.4f),
+            f(circle(16.2f, 30.4f, 1.9f) + circle(31.8f, 30.4f, 1.9f), AvatarPaint.CHEEK),
+            f(CAT_NOSE, AvatarPaint.PINK_DEEP),
+            s("M21.6 32.4q1.2 1.3 2.4 0q1.2 1.3 2.4 0", AvatarPaint.EYE, 1.1f),
+            f("M23.1 33.3h1.8v1.1q-0.9 1.3-1.8 0Z", AvatarPaint.TONGUE),
+            s("M9.8 30.6l4.8 0.6M38.2 30.6l-4.8 0.6", AvatarPaint.WHITE, 0.9f),
+        )
+
+        AvatarKind.BEANIE_CAT -> listOf(
+            // 가족 색 털모자에 구멍을 내 귀가 쏙 나온 모습, 동그란 눈과 활짝 웃는 입
+            f(ellipse(24f, 27.4f, 12.2f, 11.2f), AvatarPaint.CAT_CHOCO),
+            f("M13.4 21.6C13.8 14.2 18.2 10.6 24 10.6S34.2 14.2 34.6 21.6Z", AvatarPaint.CLOTH),
+            s("M24 11.2V20.4M20.2 12.4L19.4 20.6M27.8 12.4L28.6 20.6", AvatarPaint.SHADOW, 1f),
+            f(circle(24f, 9.4f, 2.9f), AvatarPaint.WHITE),
+            f(circle(24.7f, 10.3f, 1.4f), AvatarPaint.CLOUD_SHADE),
+            f("M12.6 20.2L12.8 7.4L20.6 13.8Z", AvatarPaint.CAT_CHOCO),
+            f("M35.4 20.2L35.2 7.4L27.4 13.8Z", AvatarPaint.CAT_CHOCO),
+            f("M14.4 16.4L14.6 11L18 13.8Z", AvatarPaint.PINK),
+            f("M33.6 16.4L33.4 11L30 13.8Z", AvatarPaint.PINK),
+            f("M11.4 19.6Q24 17.8 36.6 19.6V23.6Q24 21.8 11.4 23.6Z", AvatarPaint.CLOTH),
+            f("M11.4 19.6Q24 17.8 36.6 19.6V23.6Q24 21.8 11.4 23.6Z", AvatarPaint.SHADOW),
+            f(ellipse(24f, 32.2f, 6.2f, 4.6f), AvatarPaint.FUR_CREAM),
+            f(circle(19.2f, 27.4f, 2f) + circle(28.8f, 27.4f, 2f), AvatarPaint.EYE),
+            f(circle(19.9f, 26.6f, 0.7f) + circle(29.5f, 26.6f, 0.7f) + circle(18.6f, 28.2f, 0.35f) + circle(28.2f, 28.2f, 0.35f), AvatarPaint.WHITE),
+            f(circle(15.8f, 31.4f, 1.9f) + circle(32.2f, 31.4f, 1.9f), AvatarPaint.CHEEK),
+            f(CAT_NOSE, AvatarPaint.CAT_CHOCO_DARK),
+        ) + catGrin()
+
+        AvatarKind.STAR_CAT -> catHead(AvatarPaint.CAT_LAVENDER) + listOf(
+            // 연보라 털, 이마에 노란 별 무늬, 반짝이는 큰 눈과 동그랗게 벌린 입
+            f(star(24f, 20.6f, 3.4f, 1.45f), AvatarPaint.RIBBON_YELLOW),
+            f(star(13.8f, 28.4f, 1.3f, 0.55f) + star(34.2f, 28.4f, 1.3f, 0.55f), AvatarPaint.CAT_LAVENDER_DARK),
+            f(ellipse(24f, 32.4f, 5.6f, 4.2f), AvatarPaint.LAMB_FACE),
+            f(ellipse(19.2f, 27f, 2f, 2.4f) + ellipse(28.8f, 27f, 2f, 2.4f), AvatarPaint.EYE),
+            f(star(19.9f, 26.2f, 1f, 0.42f) + star(29.5f, 26.2f, 1f, 0.42f), AvatarPaint.WHITE),
+            f(circle(18.5f, 28.3f, 0.35f) + circle(28.1f, 28.3f, 0.35f), AvatarPaint.WHITE),
+            f(circle(16.2f, 31.6f, 1.8f) + circle(31.8f, 31.6f, 1.8f), AvatarPaint.CHEEK),
+            f(CAT_NOSE, AvatarPaint.PINK_DEEP),
+            f(ellipse(24f, 33.6f, 1.5f, 1.7f), AvatarPaint.MOUTH_IN),
+            f(ellipse(24f, 34.5f, 1f, 0.7f), AvatarPaint.TONGUE),
+        )
     }
 }

@@ -152,6 +152,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { Cloud.setMe(ctx, id) }
     }
 
+    /** (v0.9.4) 설정의 '이 휴대폰 사용자'. 가족 공유 중이면 기존 '이 휴대폰은 누구'와 같은 값, 아니면 이 휴대폰에만 저장. */
+    fun setOwner(id: String?) {
+        viewModelScope.launch {
+            if (Repo.current(ctx).family != null) Cloud.setMe(ctx, id)
+            else Repo.update(ctx) { it.copy(settings = it.settings.copy(localMeId = id.orEmpty())) }
+        }
+    }
+
     fun leaveFamily() = cloudJob({}) { Cloud.leave(ctx) }
 
     private fun update(f: (AppData) -> AppData) {

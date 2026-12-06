@@ -79,12 +79,33 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, onOpen: (String) -> Unit) {
     val perm = rememberPermState()
     val requestNotif = rememberNotificationRequester()
     var editingSlot by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickOwner by rememberSaveable { mutableStateOf(false) }
     val st = look()
     val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
 
     TabPage(title = "설정") {
+        // (v0.9.4) 이 휴대폰 사용자: 오늘 화면에서 맨 위. 가족 공유 중이면 '이 휴대폰은 누구'와 같은 값
+        if (data.members.isNotEmpty()) item(key = "owner") {
+            ListHeader("이 휴대폰", Modifier.padding(top = 0.dp))
+            StyleCard(inner = false) {
+                val owner = data.owner
+                ListRow(
+                    "이 휴대폰 사용자",
+                    sub = if (owner != null) "오늘 화면에서 ${owner.name}${josaIGa(owner.name)} 맨 위에 와요" else "고르면 오늘 화면에서 맨 위에 와요",
+                    leading = { if (owner != null) Avatar(owner, 40.dp) else IconBadge(AppIcons.People, 40.dp, bg = p.paper2, tint = p.ink2) },
+                    trailing = { RowValue(owner?.name ?: "고르기", color = if (owner != null) null else p.accentText) },
+                    onClick = { pickOwner = true }, onClickLabel = "이 휴대폰 사용자 고르기", hPad = rowPad,
+                )
+            }
+            Text(
+                if (data.family != null) "가족 화면의 '이 휴대폰은 누구'와 같은 설정이에요. 다른 가족 휴대폰의 순서는 바뀌지 않아요."
+                else "이 휴대폰에만 저장하고 가족에게 보내지 않아요.",
+                style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                modifier = Modifier.padding(horizontal = ScreenPad, vertical = Space.s),
+            )
+        }
         item(key = "view") {
-            ListHeader("보기", Modifier.padding(top = 0.dp))
+            if (data.members.isNotEmpty()) ListHeader("보기") else ListHeader("보기", Modifier.padding(top = 0.dp))
             StyleCard(inner = false) {
                 // 큰 글자에서는 값을 제목 아래로 내려 제목이 꺾이지 않게
                 val big = LocalBigText.current
@@ -197,6 +218,13 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, onOpen: (String) -> Unit) {
         item(key = "end") { Spacer(Modifier.height(Space.xxxl)) }
     }
 
+    if (pickOwner) {
+        WhoAmIDialog(data, onDismiss = { pickOwner = false }, allowNone = true) { id ->
+            pickOwner = false
+            vm.setOwner(id)
+            Snack.show(data.members.firstOrNull { it.id == id }?.let { "오늘 화면에서 ${it.name}${josaIGa(it.name)} 맨 위에 와요" } ?: "오늘 화면을 가족 순서대로 보여 줘요")
+        }
+    }
     editingSlot?.let { name ->
         val slot = Slot.valueOf(name)
         TimePickDialog(

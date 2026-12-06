@@ -561,11 +561,12 @@ fun CodeInput(value: String, onChange: (String) -> Unit, error: Boolean, onDone:
 
 /** 이 휴대폰은 누구 (v0.9: 바텀시트, 얼굴 + 이름 줄을 누르면 바로 고르고 닫힌다) */
 @Composable
-fun WhoAmIDialog(data: AppData, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+fun WhoAmIDialog(data: AppData, onDismiss: () -> Unit, allowNone: Boolean = false, onPick: (String?) -> Unit) {
     AppBottomSheet(
         onDismiss = onDismiss,
         title = "이 휴대폰은 누구 것인가요?",
-        sub = "기록하면 누가 기록했는지 이 이름으로 남아요. '내 것만 알림'도 이 사람 기준이에요.",
+        sub = if (data.family != null) "기록하면 누가 기록했는지 이 이름으로 남아요. '내 것만 알림'도 이 사람 기준이고, 오늘 화면에서 맨 위에 와요."
+        else "오늘 화면에서 이 사람이 맨 위에 와요. 이 휴대폰에만 저장해요.",
     ) { sheet ->
         if (data.members.isEmpty()) {
             Text(
@@ -577,7 +578,10 @@ fun WhoAmIDialog(data: AppData, onDismiss: () -> Unit, onPick: (String?) -> Unit
             )
         }
         data.members.forEach { m ->
-            SheetChoiceRow(m.name, data.family?.meId == m.id, { sheet.close { onPick(m.id) } }, leading = { Avatar(m, 40.dp) })
+            SheetChoiceRow(m.name, data.owner?.id == m.id, { sheet.close { onPick(m.id) } }, leading = { Avatar(m, 40.dp) })
+        }
+        if (allowNone && data.members.isNotEmpty()) {
+            SheetChoiceRow("고르지 않음 (가족 순서 그대로)", data.owner == null, { sheet.close { onPick(null) } })
         }
         Text(
             "목록에 내가 없으면 가족 화면에서 추가한 뒤 골라 주세요.",

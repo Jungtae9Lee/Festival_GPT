@@ -175,6 +175,11 @@ data class Settings(
     /** (v0.8, 이 휴대폰에만 저장) X로 숨긴 칩 이름 — 설정의 '약 이름 목록'에서 되살린다. */
     val hiddenNames: Set<String> = emptySet(),
     val drinkChoices: DrinkChoices = DrinkChoices(),
+    /**
+     * (v0.9.4, 이 휴대폰에만 저장 — 가족 공유 안 함) 가족 공유를 쓰지 않을 때 이 휴대폰 사용자(구성원 id, 없으면 "").
+     * 가족 공유 중에는 이미 있는 '이 휴대폰은 누구'([FamilyLink.meId])를 쓴다. 오늘 화면에서 이 사람이 맨 위에 온다.
+     */
+    val localMeId: String = "",
 ) {
     fun slotMinute(s: Slot): Int = slotMinutes[s] ?: s.defaultMinute
 }
@@ -193,6 +198,15 @@ data class AppData(
 ) {
     /** 이 휴대폰을 쓰는 사람(가족 공유 중에만 의미가 있음) */
     val me: Member? get() = family?.meId?.let { id -> members.firstOrNull { it.id == id } }
+
+    /** (v0.9.4) 이 휴대폰 사용자: 가족 공유 중이면 [me], 아니면 설정의 [Settings.localMeId]. 안 골랐거나 지운 사람이면 null. */
+    val owner: Member? get() = if (family != null) me else settings.localMeId.takeIf { it.isNotEmpty() }?.let { id -> members.firstOrNull { it.id == id } }
+
+    /** (v0.9.4) 오늘 화면 순서: 이 휴대폰 사용자를 맨 위로, 나머지는 원래 가족 순서 그대로. 안 골랐으면 원래 순서. */
+    fun membersOwnerFirst(): List<Member> {
+        val o = owner ?: return members
+        return listOf(o) + members.filter { it.id != o.id }
+    }
 
     /** 알림 대상: '내 것만 알림'이면 나만 남긴다. */
     fun forReminders(): AppData {

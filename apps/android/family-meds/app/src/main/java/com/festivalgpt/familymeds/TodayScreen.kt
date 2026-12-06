@@ -77,7 +77,8 @@ fun TodayScreen(
     val p = pal()
     var sharing by rememberSaveable { mutableStateOf(false) }
     val doses = Schedule.dosesOn(data, today)
-    val byMember = data.members.associateWith { m -> doses.filter { it.member.id == m.id } }
+    // (v0.9.4) 이 휴대폰 사용자가 맨 위 (설정 → 이 휴대폰 사용자)
+    val byMember = data.membersOwnerFirst().associateWith { m -> doses.filter { it.member.id == m.id } }
     val drinkCounts = data.members.associate { it.id to DrinkStats.counts(data, today, it.id) }
     val hasMeds = data.meds.any { !it.archived }
 

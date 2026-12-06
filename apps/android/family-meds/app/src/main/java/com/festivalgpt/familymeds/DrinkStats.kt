@@ -42,6 +42,21 @@ object DrinkStats {
         }
     }
 
+    /**
+     * (v0.9.4) 음료(물 제외) 종류별 잔 수, 많은 순(같으면 이름 순). [end]까지 [days]일.
+     * 그래프 아래 '음료 종류' 줄에 쓴다. 종류 이름은 앞뒤 공백을 정리해 같은 음료로 묶는다.
+     */
+    fun typeTotals(data: AppData, end: LocalDate, member: String? = null, days: Int = 7): List<Pair<String, Int>> {
+        val from = end.minusDays((days - 1).toLong()).toEpochDay()
+        val to = end.toEpochDay()
+        return of(data, member).filter { !it.isWater && it.day in from..to }
+            .groupingBy { NameChips.clean(it.type).ifEmpty { "음료" } }.eachCount()
+            .toList().sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+    }
+
+    /** "아이스 아메리카노 3잔 · 바닐라 라떼 1잔" (없으면 빈 문자열) */
+    fun typeLine(totals: List<Pair<String, Int>>): String = totals.joinToString(" · ") { "${it.first} ${it.second}잔" }
+
     /** 그날 마신 시각들(이른 순). 시간 수정으로 앞뒤 날로 넘어간 시각은 그날 0:00~23:59 안으로 붙인다. */
     fun sips(data: AppData, date: LocalDate, member: String? = null, zone: ZoneId = ZoneId.systemDefault()): List<Sip> {
         val day = date.toEpochDay()
