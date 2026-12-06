@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -197,7 +198,14 @@ fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String =
  * 읽기는 줄(DoseRow)이 한 번에 하므로 버튼은 따로 읽지 않는다.
  */
 @Composable
-fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false, a11y: String = "먹었음으로 기록", alignStart: Boolean = false) {
+fun MarkButton(
+    taken: Boolean,
+    onClick: (() -> Unit)?,
+    compact: Boolean = false,
+    a11y: String = "먹었음으로 기록",
+    alignStart: Boolean = false,
+    labeled: Boolean = false,
+) {
     val p = pal()
     val big = LocalBigText.current
     val fill = remember { mutableFloatStateOf(if (taken) 1f else 0f) }
@@ -245,7 +253,7 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false,
     val accent = p.accent
     Box(
         Modifier
-            .width(pillW)
+            .then(if (labeled) Modifier.widthIn(min = 48.dp) else Modifier.width(pillW))
             .heightIn(min = 48.dp)
             .then(
                 // 기록하는 유일한 곳: 누가·무엇·언제가 들어간 이름을 읽어 준다 (round2)
@@ -277,8 +285,7 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false,
         Box(
             Modifier
                 .graphicsLayer { scaleX = press * pop; scaleY = press * pop }
-                .width(w)
-                .height(h)
+                .then(if (labeled) Modifier.heightIn(min = 48.dp) else Modifier.width(w).height(h))
                 // 아직 안 먹은 버튼은 스타일의 버튼 모양(정돈된 칸은 반경 8), 먹으면 공통 동그라미로
                 .clip(if (look() == AppStyle.OUTLINED) RoundedCornerShape(dpLerp(8.dp, h / 2, shrink)) else RoundedCornerShape(50))
                 .background(lerp(p.accentSoft, p.accent, shrink))
@@ -286,7 +293,23 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false,
             contentAlignment = Alignment.Center,
         ) {
             val textAlpha = (1f - shrink * 2.5f).coerceIn(0f, 1f)
-            if (textAlpha > 0f) {
+            if (labeled) {
+                val color = androidx.compose.ui.graphics.lerp(p.onSelected, p.onAccent, shrink)
+                Row(
+                    Modifier.padding(horizontal = Space.s, vertical = Space.xs),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (taken) Icon(AppIcons.Check, null, tint = color, modifier = Modifier.size(16.dp))
+                    Text(
+                        if (taken) "먹었음" else "먹자",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = color,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            } else if (textAlpha > 0f) {
                 Row(
                     Modifier.graphicsLayer { alpha = textAlpha },
                     verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +326,7 @@ fun MarkButton(taken: Boolean, onClick: (() -> Unit)?, compact: Boolean = false,
                 }
             }
             val onAccent = p.onAccent
-            Canvas(Modifier.size(h)) {
+            if (!labeled) Canvas(Modifier.size(h)) {
                 val drawT = ((f - 0.45f) / 0.55f).coerceIn(0f, 1f)
                 if (drawT > 0f) {
                     val c = center

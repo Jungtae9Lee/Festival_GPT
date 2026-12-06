@@ -1,6 +1,12 @@
 package com.festivalgpt.familymeds
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,10 +21,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +39,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,7 +52,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.time.Instant
 import java.time.LocalDate
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.ceil
+import kotlin.math.sin
 
 /** (v0.9.3) 물·음료 그래프 색: 물은 파랑, 음료는 커피 갈색(색약에도 파랑↔주황 계열로 구별). 라이트·다크 따로. */
 data class DrinkColors(val water: Color, val other: Color, val grid: Color)
@@ -65,8 +86,20 @@ internal fun DailyEventChart(events: List<DrinkStats.Event>, date: LocalDate, to
             if (events.isEmpty()) {
                 Text("이 날은 복약·물·음료 기록이 없어요.", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
             } else {
-                if (events.any { it.time != null }) {
-                    DayDots(events, colors, Modifier.clearAndSetSemantics { })
+                val timed = events.filter { it.time != null }
+                if (timed.isNotEmpty()) {
+                    var clock by rememberSaveable(date.toEpochDay()) { mutableStateOf(false) }
+                    val switchLabel = if (clock) "시간선 보기" else "24시간 시계 보기"
+                    val chartModifier = Modifier
+                        .clickable(role = Role.Button, onClickLabel = switchLabel) { clock = !clock }
+                        .semantics { contentDescription = if (clock) "24시간 시계" else "시간선" }
+                    if (clock) DayClock(timed, colors, chartModifier)
+                    else DayTimeline(timed, date, colors, chartModifier)
+                    Text(
+                        if (clock) "눌러서 시간선 보기" else "두 손가락으로 확대 · 눌러서 24시간 시계 보기",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = p.ink3,
+                    )
                 }
                 DrinkStats.EventKind.entries.forEach { kind ->
                     val lane = events.filter { it.kind == kind }
@@ -210,43 +243,135 @@ private fun DrawScope.num(
     drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, topY - layout.size.height - 2.dp.toPx()))
 }
 
-/** 고른 날의 복약·물·음료 시각을 0~24시 눈금에 표시한다. */
+
+private const val SECONDS_PER_HOUR = 3600
+private const val HOURS_PER_DAY = 24
+
+/** 실제 타임스탬프가 있는 첫 시간부터 마지막 시간까지 동일한 척도로 그린다. */
 @Composable
-private fun DayDots(events: List<DrinkStats.Event>, c: DrinkColors, modifier: Modifier) {
+private fun DayTimeline(events: List<DrinkStats.Event>, date: LocalDate, colors: DrinkColors, modifier: Modifier) {
     val p = pal()
+    val zone = requireNotNull(events.first().time).zone
+    val midnight = date.atStartOfDay(zone).toEpochSecond()
+    val points = events.map { event ->
+        val time = requireNotNull(event.time)
+        event.kind to ((time.toEpochSecond() - midnight) / SECONDS_PER_HOUR.toFloat())
+    }
+    val first = floor(points.minOf { it.second })
+    val last = floor(points.maxOf { it.second }) + 1f
+    val fullSpan = last - first
+    var start by remember(date, first, last) { mutableFloatStateOf(first) }
+    var span by remember(date, first, last) { mutableFloatStateOf(fullSpan) }
+
     val measurer = rememberTextMeasurer()
     val label = MaterialTheme.typography.labelMedium.copy(color = p.ink2)
     val tick = MaterialTheme.typography.labelSmall.copy(color = p.ink3)
-    val lanes = DrinkStats.EventKind.entries.map { it to eventColor(it, c) }
-    val laneW = lanes.maxOf { (kind, _) -> measurer.measure(kind.label, label).size.width }
-    val tickH = measurer.measure("24", tick).size.height
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    // 줄 높이는 글자 크기를 따라 늘린다(최대 글자에서도 '물'·'음료' 이름이 겹치지 않게)
-    val laneH = maxOf(32.dp, with(density) { measurer.measure("음료", label).size.height.toDp() } + 16.dp)
-    Canvas(modifier.fillMaxWidth().height(laneH * lanes.size + with(density) { (tickH).toDp() } + 8.dp)) {
-        val left = laneW + 12.dp.toPx()
-        val right = size.width - 8.dp.toPx()
-        val w = right - left
-        val lh = laneH.toPx()
+    val lanes = DrinkStats.EventKind.entries.map { it to eventColor(it, colors) }
+    val laneWidth = lanes.maxOf { (kind, _) -> measurer.measure(kind.label, label).size.width }
+    val tickSize = measurer.measure("00:00", tick).size
+    val laneHeight = maxOf(32.dp, with(LocalDensity.current) { measurer.measure("음료", label).size.height.toDp() } + 16.dp)
+    val gutter = maxOf(with(LocalDensity.current) { (tickSize.width / 2f).toDp() }, 8.dp)
+
+    Canvas(
+        modifier.fillMaxWidth()
+            .height(laneHeight * lanes.size + with(LocalDensity.current) { tickSize.height.toDp() } + 8.dp)
+            .pointerInput(date, first, last, laneWidth, gutter) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val centroid = event.calculateCentroid(useCurrent = false)
+                        if (event.changes.count { it.pressed } >= 2 && centroid != Offset.Unspecified) {
+                            val left = laneWidth + 12.dp.toPx()
+                            val width = (size.width - gutter.toPx() - left).coerceAtLeast(1f)
+                            val anchor = ((centroid.x - left) / width).coerceIn(0f, 1f)
+                            val nextSpan = (span / event.calculateZoom()).coerceIn(0.25f, fullSpan)
+                            val panHours = event.calculatePan().x / width * nextSpan
+                            start = (start + anchor * (span - nextSpan) - panHours).coerceIn(first, last - nextSpan)
+                            span = nextSpan
+                            event.changes.forEach { it.consume() }
+                        }
+                    } while (event.changes.any { it.pressed })
+                }
+            },
+    ) {
+        val left = laneWidth + 12.dp.toPx()
+        val right = size.width - gutter.toPx()
+        val width = right - left
+        val lh = laneHeight.toPx()
+        val stop = start + span
         lanes.forEachIndexed { lane, (kind, color) ->
-            val cy = lh * lane + lh / 2
-            val l = measurer.measure(kind.label, label)
-            drawText(l, topLeft = Offset(0f, cy - l.size.height / 2f))
-            drawLine(c.grid, Offset(left, cy), Offset(right, cy), 1.dp.toPx())
-            val r = 6.dp.toPx()
-            events.filter { it.kind == kind }.mapNotNull { it.minute }.forEach { minute ->
-                val x = left + w * minute / (24 * 60f)
-                drawCircle(p.surface, r + 1.5.dp.toPx(), Offset(x, cy))
-                drawCircle(color, r, Offset(x, cy))
+            val y = lh * (lane + 0.5f)
+            val name = measurer.measure(kind.label, label)
+            drawText(name, topLeft = Offset(0f, y - name.size.height / 2f))
+            drawLine(colors.grid, Offset(left, y), Offset(right, y), 1.dp.toPx())
+            points.forEach { (eventKind, hour) ->
+                if (eventKind == kind && hour in start..stop) {
+                    eventDot(color, p.surface, Offset(left + width * (hour - start) / span, y))
+                }
             }
         }
         val axisY = lh * lanes.size
-        listOf(0, 6, 12, 18, 24).forEach { hr ->
-            val x = left + w * hr / 24f
-            drawLine(c.grid, Offset(x, axisY - 4.dp.toPx()), Offset(x, axisY), 1.dp.toPx())
-            val t = measurer.measure("$hr", tick)
-            val tx = (x - t.size.width / 2f).coerceIn(left - t.size.width / 2f, size.width - t.size.width.toFloat())
-            drawText(t, topLeft = Offset(tx, axisY + 2.dp.toPx()))
+        val slots = (width / (tickSize.width + 10.dp.toPx())).toInt().coerceAtLeast(1)
+        val interval = listOf(5, 10, 15, 30, 60, 120, 180, 360, 720).firstOrNull {
+            span * 60 / it <= slots
+        } ?: 1440
+        val firstMinute = ceil(start * 60).toInt()
+        val lastMinute = floor(stop * 60).toInt()
+        for (minute in firstMinute..lastMinute) {
+            if (minute % interval != 0) continue
+            val x = left + width * (minute / 60f - start) / span
+            val time = Instant.ofEpochSecond(midnight + minute * 60L).atZone(zone)
+            val caption = if (interval >= 60 && time.minute == 0) "${time.hour}"
+            else "${time.hour}:${time.minute.toString().padStart(2, '0')}"
+            val mark = measurer.measure(caption, tick)
+            drawLine(colors.grid, Offset(x, axisY - 4.dp.toPx()), Offset(x, axisY), 1.dp.toPx())
+            drawText(mark, topLeft = Offset((x - mark.size.width / 2f).coerceIn(0f, (size.width - mark.size.width).coerceAtLeast(0f)), axisY + 2.dp.toPx()))
         }
     }
+    if (span < fullSpan) {
+        TextButton(onClick = { start = first; span = fullSpan }) { Text("확대 초기화") }
+    }
+}
+
+@Composable
+private fun DayClock(events: List<DrinkStats.Event>, colors: DrinkColors, modifier: Modifier) {
+    val p = pal()
+    val measurer = rememberTextMeasurer()
+    val tick = MaterialTheme.typography.labelSmall.copy(color = p.ink3)
+    val kinds = DrinkStats.EventKind.entries
+    val laneColors = kinds.map { eventColor(it, colors) }
+    Canvas(modifier.fillMaxWidth().height(232.dp)) {
+        val captionSize = measurer.measure("00", tick).size
+        val margin = 16.dp.toPx() + maxOf(captionSize.width, captionSize.height) / 2f
+        val outer = (size.minDimension / 2 - margin).coerceAtLeast(1f)
+        val gap = minOf(19.dp.toPx(), outer / 4)
+        fun point(hour: Float, radius: Float): Offset {
+            val angle = hour * 2 * PI / HOURS_PER_DAY
+            return center + Offset((sin(angle) * radius).toFloat(), (-cos(angle) * radius).toFloat())
+        }
+        kinds.forEachIndexed { index, _ ->
+            drawCircle(colors.grid, outer - gap * index, style = Stroke(1.dp.toPx()))
+        }
+        for (hour in 0 until HOURS_PER_DAY) {
+            val major = hour % 3 == 0
+            drawLine(colors.grid, point(hour.toFloat(), outer + 3.dp.toPx()),
+                point(hour.toFloat(), outer + if (major) 8.dp.toPx() else 5.dp.toPx()), 1.dp.toPx())
+            if (major) {
+                val caption = measurer.measure("$hour", tick)
+                val at = point(hour.toFloat(), outer + 16.dp.toPx())
+                drawText(caption, topLeft = at - Offset(caption.size.width / 2f, caption.size.height / 2f))
+            }
+        }
+        events.forEach { event ->
+            val index = kinds.indexOf(event.kind)
+            val hour = requireNotNull(event.time).toLocalTime().toSecondOfDay() / SECONDS_PER_HOUR.toFloat()
+            eventDot(laneColors[index], p.surface, point(hour, outer - gap * index))
+        }
+    }
+}
+
+private fun DrawScope.eventDot(color: Color, surface: Color, position: Offset) {
+    drawCircle(surface, 7.5.dp.toPx(), position)
+    drawCircle(color, 6.dp.toPx(), position)
 }

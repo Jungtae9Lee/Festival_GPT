@@ -21,7 +21,7 @@ import java.time.LocalDate
 
 /**
  * v0.9 round2 리뷰 P1-3: 약 이름·설명을 누르거나 그 위에서 스크롤해도 기록되지 않고,
- * 이름·사람·예정 시각이 담긴 '먹었음' 버튼 하나만 기록한다(48dp 이상). 보통 글자와 아주 큰 글자 모두.
+ * 이름·사람·예정 시각이 담긴 '먹자' 버튼 하나만 기록한다(48dp 이상). 보통 글자와 아주 큰 글자 모두.
  */
 @RunWith(AndroidJUnit4::class)
 class DoseRowTest {
@@ -49,9 +49,9 @@ class DoseRowTest {
         rule.onNodeWithText("비타민 B", useUnmergedTree = true).performTouchInput { swipeUp() }
         rule.waitForIdle()
         assertEquals(0, marks)
-        // 누를 수 있는 것은 '먹었음' 버튼 하나뿐
+        // 누를 수 있는 것은 '먹자' 버튼 하나뿐
         rule.onAllNodes(hasClickAction()).assertCountEquals(1)
-        val label = "엄마 비타민 B ${plannedLabel(dose)}, 먹었음으로 기록"
+        val label = "엄마 비타민 B ${plannedLabel(dose)}, 먹자, 복약 기록"
         rule.onAllNodesWithContentDescription(label).assertCountEquals(1)
         rule.onNodeWithContentDescription(label)
             .assertWidthIsAtLeast(48.dp)

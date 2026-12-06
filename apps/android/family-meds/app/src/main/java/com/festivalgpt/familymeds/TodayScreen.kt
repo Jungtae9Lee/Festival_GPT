@@ -490,8 +490,8 @@ fun josaIGa(word: String): String {
 
 /**
  * 복용 한 줄 (오늘 탭·기록 탭 공용, v0.4 → v0.9 정리).
- *  - 약 이름 + 한 줄 설명("아침 오전 9:00 · 1알 · 식후"), 오른쪽 '먹었음' 알약 버튼.
- *  - 아직이면 '먹었음' 버튼을 한 번 눌러 그 순간 시각으로 바로 기록 → 실행 취소 스낵바. 줄의 글은 누르는 곳이 아니다(round2).
+ *  - 약 이름 + 한 줄 설명("아침 오전 9:00 · 1알 · 식후"), 오른쪽 복약 버튼.
+ *  - 아직이면 '먹자' 버튼을 한 번 눌러 그 순간 시각으로 바로 기록 → 실행 취소 스낵바. 줄의 글은 누르는 곳이 아니다(round2).
  *  - 기록했으면 '복약 완료 · 오후 9:36' · 기록한 사람과 '시간 수정' '기록 취소'(바로 지우고 되돌리기).
  *  - 약 이름은 기록 뒤에도 흐려지거나 줄이 그어지지 않는다.
  */
@@ -534,8 +534,8 @@ fun DoseRow(
     val g = glow.floatValue
     val glowAlpha = if (g in 0f..1f) remoteGlow(g) else 0f
     val big = LocalBigText.current
-    // (round2) 기록은 '먹었음' 버튼으로만: 약 이름·설명을 누르거나 스크롤하다 스쳐도 기록되지 않는다.
-    val markLabel = "${dose.member.name} ${dose.med.name} ${plannedLabel(dose)}, 먹었음으로 기록"
+    val action = if (showMember) "먹었음으로 기록" else "먹자, 복약 기록"
+    val markLabel = "${dose.member.name} ${dose.med.name} ${plannedLabel(dose)}, $action"
     val texts: @Composable ColumnScope.() -> Unit = {
         Text(dose.med.name, style = MaterialTheme.typography.titleMedium, color = p.ink)
         Spacer(Modifier.height(2.dp))
@@ -567,7 +567,21 @@ fun DoseRow(
             Avatar(dose.member, 32.dp, Modifier.align(Alignment.Top).padding(top = Space.l))
             Spacer(Modifier.width(Space.m))
         }
-        if (big) {
+        if (!showMember) {
+            Column(Modifier.weight(1f).padding(vertical = Space.m)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(
+                        Modifier.weight(1f).semantics(mergeDescendants = true) {
+                            stateDescription = if (dose.taken) "먹었음" else "아직 안 먹음"
+                        },
+                        content = texts,
+                    )
+                    Spacer(Modifier.width(Space.s))
+                    MarkButton(dose.taken, onClick = if (dose.taken) null else mark, a11y = markLabel, labeled = true)
+                }
+                taken()
+            }
+        } else if (big) {
             // 큰 글자: 글은 줄 전체 폭으로, 버튼·기록 정보는 그 아래로
             Column(Modifier.weight(1f).padding(vertical = Space.m)) {
                 Column(Modifier.semantics(mergeDescendants = true) { stateDescription = if (dose.taken) "먹음" else "아직 안 먹음" }, content = texts)
