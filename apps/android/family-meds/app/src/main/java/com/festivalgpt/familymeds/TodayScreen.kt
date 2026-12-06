@@ -334,6 +334,16 @@ private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
 }
 
 /** 받침 있으면 '이', 없으면 '가' */
+/** (v0.8) 을/를: 한글 받침, 끝 숫자(영·일·삼·육·칠·팔 → 을)로 고른다. 그 밖은 '를'. */
+fun josaEulReul(word: String): String {
+    val c = word.trimEnd().lastOrNull() ?: return "를"
+    return when (c) {
+        in '가'..'힣' -> if ((c - '가') % 28 != 0) "을" else "를"
+        in "013678" -> "을"
+        else -> "를"
+    }
+}
+
 fun josaIGa(word: String): String {
     val c = word.lastOrNull() ?: return "가"
     if (c !in '가'..'힣') return "가"

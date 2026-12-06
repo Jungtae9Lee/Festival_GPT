@@ -175,6 +175,6 @@ class TakenReceiver : BroadcastReceiver() {
 class RescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val ctx = context.applicationContext
-        runAsync { Reminders.reschedule(ctx, Repo.current(ctx)) }
+        runAsync { Reminders.reschedule(ctx, Repo.migrate(ctx)) }
     }
 }

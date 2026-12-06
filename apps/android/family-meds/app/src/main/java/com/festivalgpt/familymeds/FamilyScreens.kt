@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import java.time.DayOfWeek
 import java.time.LocalDate
 
@@ -316,7 +318,6 @@ fun MemberEditor(
     }
 }
 
-private val NAME_SUGGEST = listOf("종합비타민", "비타민 B", "비타민 C", "비타민 D", "유산균", "오메가3", "철분", "마그네슘", "루테인", "알레르기 약")
 private val AMOUNT_SUGGEST = listOf("1알", "2알", "1정", "1포", "1캡슐", "5ml")
 private val MEMO_SUGGEST = listOf("식후", "식전", "공복", "물 많이")
 
@@ -334,7 +335,15 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
     var timeKeys by rememberSaveable { mutableStateOf(existing?.times?.map { it.key } ?: listOf(DoseTime(Slot.MORNING).key)) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    /** (v0.8) 방금 X로 뺀 약 이름 칩 — 아래 '되돌리기' 안내에 쓴다 */
+    var removedName by rememberSaveable { mutableStateOf<String?>(null) }
     val times = timeKeys.mapNotNull { DoseTime.parse(it) }
+    LaunchedEffect(removedName) {
+        if (removedName != null) {
+            delay(10_000)
+            removedName = null
+        }
+    }
 
     fun toggleKey(k: String) {
         timeKeys = if (k in timeKeys) timeKeys - k else timeKeys + k
@@ -364,8 +373,15 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
             if (existing == null) {
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NAME_SUGGEST.forEach { s -> Chip(s, name == s, { name = s }) }
+                    NameChips.visible(data).forEach { s ->
+                        RemovableChip(s, name.trim() == s, { name = s }, { vm.hideName(s); removedName = s })
+                    }
                 }
+                Text(
+                    "직접 적어 저장한 이름은 여기 계속 나와요. 필요 없는 이름은 X로 빼요(등록된 약은 그대로예요).",
+                    style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
             }
 
             EditorLabel("1회 양")
@@ -446,6 +462,10 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
         }
         val valid = name.isNotBlank() && times.isNotEmpty() && days != 0
         Column(Modifier.navigationBarsPadding().padding(ScreenPad)) {
+            removedName?.let { r ->
+                UndoBar("'$r'${josaEulReul(r)} 빠른 선택에서 뺐어요.", onUndo = { vm.restoreName(r); removedName = null }, onClose = { removedName = null })
+                Spacer(Modifier.height(10.dp))
+            }
             if (!valid && name.isNotBlank()) {
                 Text(
                     if (times.isEmpty()) "먹는 때를 하나 이상 골라 주세요." else "요일을 하나 이상 골라 주세요.",

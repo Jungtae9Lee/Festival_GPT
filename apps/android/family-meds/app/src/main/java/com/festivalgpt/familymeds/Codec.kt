@@ -42,6 +42,9 @@ object Codec {
             put("bigText", d.settings.textSize.scale >= TextSize.XLARGE.scale)
             put("reminders", d.settings.reminders)
             put("mineOnly", d.settings.remindMineOnly)
+            put("slotDefaults", d.settings.slotDefaults)
+            put("customNames", JSONArray(d.settings.customNames))
+            put("hiddenNames", JSONArray(d.settings.hiddenNames.toList()))
             put("slots", JSONObject().apply { d.settings.slotMinutes.forEach { (s, v) -> put(s.name, v) } })
         })
         return o.toString()
@@ -82,6 +85,10 @@ object Codec {
             style = AppStyle.parse(s?.optString("style")),
             reminders = s?.optBoolean("reminders", true) ?: true,
             remindMineOnly = s?.optBoolean("mineOnly", false) ?: false,
+            // 이 값이 없던 v0.7 이하 데이터는 1 → 앱이 켜질 때 SlotDefaults.migrate
+            slotDefaults = s?.optInt("slotDefaults", 1) ?: SlotDefaults.CURRENT,
+            customNames = s?.optJSONArray("customNames").strings().map { NameChips.clean(it) }.filter { it.isNotEmpty() }.distinct(),
+            hiddenNames = s?.optJSONArray("hiddenNames").strings().map { NameChips.clean(it) }.filter { it.isNotEmpty() }.toSet(),
         )
         val checkedBy = HashMap<String, String>()
         o.optJSONObject("checkedBy")?.let { c -> c.keys().forEach { k -> if (k in intakes) checkedBy[k] = c.optString(k) } }
@@ -92,6 +99,9 @@ object Codec {
         }
         return AppData(members, meds, intakes, checkedBy, settings, family)
     }
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { optString(it, null) }
 
     private fun JSONArray?.objects(): List<JSONObject> =
         if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }

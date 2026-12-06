@@ -5,12 +5,64 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 
-/** 하루 중 복용 시간대. 실제 시각은 설정에서 가족에 맞게 바꿀 수 있다. */
+/** 하루 중 복용 시간대. 실제 시각은 설정에서 가족에 맞게 바꿀 수 있다. (v0.8 기본값: 아침 9:00, 저녁 오후 8:00) */
 enum class Slot(val label: String, val defaultMinute: Int) {
-    MORNING("아침", 8 * 60),
+    MORNING("아침", 9 * 60),
     LUNCH("점심", 12 * 60 + 30),
-    EVENING("저녁", 18 * 60 + 30),
+    EVENING("저녁", 20 * 60),
     BEDTIME("자기 전", 22 * 60),
+}
+
+/**
+ * (v0.8) 시간대 기본값 바꾸기. v0.7까지 기본은 아침 8:00 · 저녁 6:30.
+ * 설정에 옛 기본값과 같은 값이 그대로 있으면(직접 바꾼 적 없음) 지워서 새 기본값을 따르게 하고, 직접 바꾼 값은 둔다.
+ * 한 번만 한다([Settings.slotDefaults]) — 그 뒤 사용자가 일부러 8:00으로 정해도 다시 바뀌지 않게.
+ */
+object SlotDefaults {
+    const val CURRENT = 2
+    val OLD: Map<Slot, Int> = mapOf(Slot.MORNING to 8 * 60, Slot.LUNCH to 12 * 60 + 30, Slot.EVENING to 18 * 60 + 30, Slot.BEDTIME to 22 * 60)
+
+    fun migrate(s: Settings): Settings =
+        if (s.slotDefaults >= CURRENT) s
+        else s.copy(slotMinutes = s.slotMinutes.filterNot { (k, v) -> OLD[k] == v }, slotDefaults = CURRENT)
+
+    /** 설정에서 시각을 고를 때: 기본값과 같으면 따로 적지 않는다(나중에 기본값이 바뀌어도 따라가게). */
+    fun set(s: Settings, slot: Slot, minute: Int): Settings =
+        s.copy(slotMinutes = if (minute == slot.defaultMinute) s.slotMinutes - slot else s.slotMinutes + (slot to minute))
+}
+
+/**
+ * (v0.8) 약 이름 빠른 선택 칩. 기본 목록 + 직접 적어 저장한 이름 + 가족이 등록한 약 이름(가족 공유 중이면 Firestore로 이미 함께 보임),
+ * 그중 X로 숨긴 것은 뺀다. 목록 자체는 이 휴대폰에만 저장한다(Firestore 규칙 변경 없음). 칩을 지워도 등록된 약은 그대로다.
+ */
+object NameChips {
+    val PRESETS = listOf("종합비타민", "비타민 B", "비타민 C", "비타민 D", "유산균", "오메가3", "철분", "마그네슘", "마이타민", "알레르기 약")
+    const val MAX_CUSTOM = 40
+    const val MAX_LEN = 24
+
+    fun clean(name: String): String = name.trim().replace(Regex("\\s+"), " ").take(MAX_LEN)
+
+    /** 칩에 보일 이름들(순서: 기본 → 직접 추가 → 가족 약 이름) */
+    fun visible(data: AppData): List<String> {
+        val s = data.settings
+        val all = PRESETS + s.customNames + data.meds.map { clean(it.name) }
+        return all.filter { it.isNotEmpty() && it !in s.hiddenNames }.distinct()
+    }
+
+    /** 약을 저장할 때: 기본 목록에 없는 이름이면 직접 추가 목록에 넣고, 숨겨 둔 이름이면 다시 보이게 한다. */
+    fun remember(s: Settings, name: String): Settings {
+        val n = clean(name)
+        if (n.isEmpty()) return s
+        val custom = if (n in PRESETS || n in s.customNames) s.customNames else (s.customNames + n).takeLast(MAX_CUSTOM)
+        return s.copy(customNames = custom, hiddenNames = s.hiddenNames - n)
+    }
+
+    fun hide(s: Settings, name: String): Settings = clean(name).let { n -> s.copy(hiddenNames = s.hiddenNames + n) }
+
+    fun restore(s: Settings, name: String): Settings = s.copy(hiddenNames = s.hiddenNames - clean(name))
+
+    /** 기본 목록 되돌리기: 숨긴 기본 이름만 다시 보이게 한다. */
+    fun restorePresets(s: Settings): Settings = s.copy(hiddenNames = s.hiddenNames - PRESETS.toSet())
 }
 
 /** 복용 시각 하나. [slot]이 있으면 시간대(설정 시각을 따름), 없으면 [minute](0~1439) 고정 시각. */
@@ -77,6 +129,12 @@ data class Settings(
     val reminders: Boolean = true,
     /** 가족 공유 중일 때: 이 휴대폰에서는 '나'로 정한 사람 것만 알림. (기기마다 따로) */
     val remindMineOnly: Boolean = false,
+    /** (v0.8) 시간대 기본값 버전 — [SlotDefaults]. 새 설치는 최신, 예전 데이터는 1에서 시작. */
+    val slotDefaults: Int = SlotDefaults.CURRENT,
+    /** (v0.8, 이 휴대폰에만 저장) 직접 적어 저장한 약 이름 — 빠른 선택 칩에 늘 나온다. */
+    val customNames: List<String> = emptyList(),
+    /** (v0.8, 이 휴대폰에만 저장) X로 숨긴 칩 이름 — 설정의 '약 이름 목록'에서 되살린다. */
+    val hiddenNames: Set<String> = emptySet(),
 ) {
     fun slotMinute(s: Slot): Int = slotMinutes[s] ?: s.defaultMinute
 }

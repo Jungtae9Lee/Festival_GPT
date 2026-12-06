@@ -33,7 +33,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 refreshToday()
             }
         }
-        viewModelScope.launch { Reminders.reschedule(ctx, Repo.current(ctx)) }
+        viewModelScope.launch { Reminders.reschedule(ctx, Repo.migrate(ctx)) }
         ensureListening()
     }
 
@@ -164,10 +164,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         else d.copy(members = d.members.toMutableList().apply { add(j, removeAt(i)) })
     }
 
+    /** 저장한 약 이름은 빠른 선택 칩에 남긴다(v0.8, [NameChips.remember]). */
     fun saveMed(m: Med) = update { d ->
         val exists = d.meds.any { it.id == m.id }
-        d.copy(meds = if (exists) d.meds.map { if (it.id == m.id) m else it } else d.meds + m)
+        d.copy(
+            meds = if (exists) d.meds.map { if (it.id == m.id) m else it } else d.meds + m,
+            settings = NameChips.remember(d.settings, m.name),
+        )
     }
+
+    /** (v0.8) 약 이름 칩 숨기기·되살리기. 등록된 약에는 영향 없음. */
+    fun hideName(name: String) = setSettings { NameChips.hide(it, name) }
+    fun restoreName(name: String) = setSettings { NameChips.restore(it, name) }
+    fun restorePresetNames() = setSettings { NameChips.restorePresets(it) }
 
     /** 기록이 있으면 '오늘부터 그만'으로 남겨 과거 달성률을 지키고, 기록이 없으면 지운다. */
     fun deleteMed(id: String) = update { d ->

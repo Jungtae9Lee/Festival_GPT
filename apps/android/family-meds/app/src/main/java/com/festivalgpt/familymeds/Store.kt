@@ -38,6 +38,16 @@ object Repo {
     suspend fun current(ctx: Context): AppData = store(ctx).data.first()
 
     /**
+     * (v0.8) 앱이 켜지거나 업데이트·재부팅 뒤 한 번: 옛 기본 시각을 새 기본값으로 옮긴다([SlotDefaults]).
+     * [update]를 거치므로 가족 공유 중이면 가족 문서의 시간대에도 반영되고 알림도 새 시각으로 다시 맞춘다.
+     */
+    suspend fun migrate(ctx: Context): AppData {
+        val cur = current(ctx)
+        if (cur.settings.slotDefaults >= SlotDefaults.CURRENT) return cur
+        return update(ctx) { it.copy(settings = SlotDefaults.migrate(it.settings)) }
+    }
+
+    /**
      * 데이터를 바꾸고 다음 알림을 다시 맞춘다.
      * 가족 공유 중이면 바뀐 부분만 Firestore에 보낸다(오프라인이면 Firestore가 보관했다가 나중에 보냄).
      */

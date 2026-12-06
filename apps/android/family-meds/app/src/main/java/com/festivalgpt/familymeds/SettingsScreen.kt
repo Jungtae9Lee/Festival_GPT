@@ -143,6 +143,10 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
         }
 
         SectionGap(Modifier.padding(top = 12.dp))
+        SectionLabel("약 이름 목록")
+        NameListSettings(s, onRestore = vm::restoreName, onRestorePresets = vm::restorePresetNames)
+
+        SectionGap(Modifier.padding(top = 12.dp))
         SectionLabel("앱 정보")
         Column(Modifier.padding(horizontal = ScreenPad)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -188,7 +192,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
         val slot = Slot.valueOf(name)
         TimePickDialog(s.slotMinute(slot), "${slot.label} 시각", onDismiss = { editingSlot = null }) { m ->
             editingSlot = null
-            vm.setSettings { it.copy(slotMinutes = it.slotMinutes + (slot to m)) }
+            vm.setSettings { SlotDefaults.set(it, slot, m) }
         }
     }
 }
@@ -510,5 +514,60 @@ private fun PermissionRow(title: String, granted: Boolean, why: String, action: 
             Spacer(Modifier.width(12.dp))
             SmallButton(action, onClick)
         }
+    }
+}
+
+/**
+ * (v0.8) 약 이름 목록 관리: 약 추가 화면에서 X로 뺀 이름을 다시 보이게 한다. 이 휴대폰에만 저장.
+ */
+@Composable
+private fun NameListSettings(s: Settings, onRestore: (String) -> Unit, onRestorePresets: () -> Unit) {
+    val p = pal()
+    val hidden = s.hiddenNames.sortedWith(compareBy({ it !in NameChips.PRESETS }, { NameChips.PRESETS.indexOf(it) }, { it }))
+    val custom = s.customNames.filter { it !in s.hiddenNames }
+    Text(
+        "약 추가 화면의 빠른 선택 이름이에요. 직접 적어 저장한 이름은 자동으로 들어가고, X로 뺀 이름은 여기서 되살릴 수 있어요. 등록된 약에는 영향이 없어요.",
+        style = MaterialTheme.typography.bodyMedium, color = p.ink3,
+        modifier = Modifier.padding(horizontal = ScreenPad),
+    )
+    if (custom.isNotEmpty()) {
+        Text(
+            "직접 추가한 이름: " + custom.joinToString(", "),
+            style = MaterialTheme.typography.bodyMedium, color = p.ink2,
+            modifier = Modifier.padding(horizontal = ScreenPad).padding(top = 8.dp),
+        )
+    }
+    if (hidden.isEmpty()) {
+        Text(
+            "뺀 이름이 없어요.",
+            style = MaterialTheme.typography.bodyMedium, color = p.ink3,
+            modifier = Modifier.padding(horizontal = ScreenPad, vertical = 12.dp),
+        )
+    } else {
+        hidden.forEach { n ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(start = ScreenPad, end = ScreenPad - 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text(n, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (n in NameChips.PRESETS) "기본 이름 · 빠른 선택에서 뺐어요" else "빠른 선택에서 뺐어요",
+                        style = MaterialTheme.typography.bodySmall, color = p.ink3,
+                    )
+                }
+                TextAction("되살리기", { onRestore(n) }, color = p.accentText)
+            }
+        }
+    }
+    if (hidden.any { it in NameChips.PRESETS }) {
+        TextAction(
+            "기본 목록 되돌리기", onRestorePresets,
+            modifier = Modifier.padding(horizontal = ScreenPad - 12.dp),
+            color = p.accentText,
+        )
     }
 }

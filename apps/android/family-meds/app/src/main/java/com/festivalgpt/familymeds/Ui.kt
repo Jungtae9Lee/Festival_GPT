@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -435,6 +437,81 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             Spacer(Modifier.width(8.dp))
         }
         Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) p.onSelected else p.ink2)
+    }
+}
+
+/**
+ * (v0.8) X로 지울 수 있는 칩(약 이름 빠른 선택). 이름 부분을 누르면 고르고, 오른쪽 X를 누르면 [onRemove].
+ * X는 따로 48dp 높이의 누름 영역이라 큰 글자에서도 잘못 누르기 어렵다. 모양·색은 [Chip]과 같은 스타일 토큰을 쓴다.
+ */
+@Composable
+fun RemovableChip(text: String, selected: Boolean, onClick: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    val p = pal()
+    val s = look()
+    val shape = Look.chipShape(s)
+    Row(
+        modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(if (selected) p.accentSoft else if (s == AppStyle.OUTLINED) p.surface else p.paper2)
+            .border(1.dp, if (selected) p.accent else if (s == AppStyle.OUTLINED) p.rule else Color.Transparent, shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.Checkbox, onClick = onClick)
+                .semantics { this.selected = selected }
+                .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) p.onSelected else p.ink2)
+        }
+        Box(
+            Modifier
+                .defaultMinSize(minWidth = 36.dp, minHeight = 48.dp)
+                .clickable(role = Role.Button, onClick = onRemove)
+                .semantics { contentDescription = "$text 목록에서 빼기" }
+                .padding(end = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Close, null, tint = if (selected) p.onSelected else p.ink3, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** (v0.8) 화면 안 '실행 취소' 안내 — 앱 스낵바와 같은 모양(진한 면 + 밝은 글자). */
+@Composable
+fun UndoBar(message: String, onUndo: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    val p = pal()
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Look.cardRadius(look()).coerceAtLeast(8.dp)))
+            .background(p.ink)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = p.paper, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+        Text(
+            "되돌리기", style = MaterialTheme.typography.labelLarge, color = p.paper, fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClick = onUndo)
+                .defaultMinSize(minHeight = 44.dp)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+        )
+        Box(
+            Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClick = onClose)
+                .semantics { contentDescription = "안내 닫기" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Close, null, tint = p.paper, modifier = Modifier.size(16.dp))
+        }
     }
 }
 

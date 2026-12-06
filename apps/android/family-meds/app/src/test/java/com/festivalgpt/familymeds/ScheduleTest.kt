@@ -99,18 +99,18 @@ class ScheduleTest {
     fun nextReminderSkipsTakenAndPast() {
         var d = base()
         val now = sat.atTime(9, 0)
-        // 아침(8:00)은 지났고 다음은 자기 전 22:00
+        // 아침(9:00, v0.8 기본)은 지났고 다음은 자기 전 22:00
         assertEquals(sat.atTime(22, 0), Schedule.nextReminder(d, now))
         d = takeAll(d, sat)
         // 오늘 다 먹었으면 내일(일) 아침
-        assertEquals(sat.plusDays(1).atTime(8, 0), Schedule.nextReminder(d, now))
+        assertEquals(sat.plusDays(1).atTime(9, 0), Schedule.nextReminder(d, now))
         // 약이 없으면 없음
         assertNull(Schedule.nextReminder(AppData(members = listOf(mom)), LocalDateTime.of(2026, 1, 1, 0, 0)))
     }
 
     @Test
     fun dueAtGroupsByMember() {
-        val due = Schedule.dueAt(base(), sat, 8 * 60)
+        val due = Schedule.dueAt(base(), sat, 9 * 60)
         assertEquals(2, due[mom]?.size)
         assertEquals(1, due[son]?.size)
     }

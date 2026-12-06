@@ -191,7 +191,7 @@ class SyncTest {
         assertEquals("엄마가 기록", recorderLabel(dose, mom))
         assertEquals("본인이 기록", recorderLabel(dose, son))
         assertNull(recorderLabel(dose, null))
-        assertEquals("아침 · 예정 오전 8:00", plannedLabel(dose))
+        assertEquals("아침 · 예정 오전 9:00", plannedLabel(dose))
         val fixed = Schedule.dosesOn(d, day, "son").first { it.time.slot == null }
         assertEquals("예정 오후 1:30", plannedLabel(fixed))
     }
