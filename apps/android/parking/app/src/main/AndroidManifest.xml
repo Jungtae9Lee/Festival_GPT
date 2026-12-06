@@ -2,25 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 야외 주차에서 위치 저장을 켤 때만 요청 -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- 주차 N시간 경과 알림을 켤 때만 요청 (Android 13+) -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 앱을 열면 바로 카메라 미리보기. 셔터를 누를 때만 한 장 찍는다. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- ML Kit 라이브러리가 사용 통계 전송용으로 넣는 인터넷 권한을 뺀다. 글자 인식은 앱 안 모델로만 한다. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
-    <!-- 자리 확인: 사용자가 버튼을 누르고 시스템 화면 캡처 동의를 한 뒤에만, 화면 한 장을 읽는 동안 -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-
-    <!-- 아우어티 앱이 설치됐는지 확인하고 여는 것만 한다(그 앱 안은 자동화하지 않음). -->
+    <!-- 아우어티 앱이 설치됐는지 확인하고 여는 것만 한다(그 앱 화면은 읽지 않음). -->
     <queries>
         <package android:name="com.ourt.ourt_app" />
     </queries>
 
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="true" />
 
     <application
         android:allowBackup="true"
@@ -32,49 +24,11 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize">
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <receiver android:name=".ReminderReceiver" android:exported="false" />
-
-        <service
-            android:name=".SpotCheckService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
-
-        <activity
-            android:name=".ReadNowActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
-        <receiver
-            android:name=".ParkingWidgetProvider"
-            android:exported="false"
-            android:label="@string/app_name">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/parking_widget_info" />
-        </receiver>
-
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.files"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
     </application>
 </manifest>

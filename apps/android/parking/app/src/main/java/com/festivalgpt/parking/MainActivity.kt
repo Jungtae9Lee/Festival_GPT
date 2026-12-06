@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 
 class MainActivity : ComponentActivity() {
-    private val vm: ParkingViewModel by viewModels()
+    private val vm: ShotViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

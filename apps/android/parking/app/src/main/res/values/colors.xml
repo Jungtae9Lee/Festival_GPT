@@ -3,9 +3,4 @@
     <color name="splash_bg">#F2F1EE</color>
     <color name="icon_bg">#1B1C1E</color>
     <color name="icon_accent">#FFC31F</color>
-    <color name="w_surface">#FBFAF8</color>
-    <color name="w_ink">#17181A</color>
-    <color name="w_ink_2">#55575B</color>
-    <color name="w_accent">#FFC31F</color>
-    <color name="w_on_accent">#17181A</color>
 </resources>

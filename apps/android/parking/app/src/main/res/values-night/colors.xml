@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_bg">#111213</color>
-    <color name="w_surface">#1E1F21</color>
-    <color name="w_ink">#ECEBE8</color>
-    <color name="w_ink_2">#A9A8A4</color>
 </resources>
