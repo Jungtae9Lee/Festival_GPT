@@ -135,7 +135,7 @@ class ScheduleTest {
     @Test
     fun codecRoundTrip() {
         val d = takeAll(base(), sat).copy(
-            settings = Settings(slotMinutes = mapOf(Slot.EVENING to 19 * 60), textSize = TextSize.MAX, font = AppFont.JUA, reminders = false),
+            settings = Settings(slotMinutes = mapOf(Slot.EVENING to 19 * 60), textSize = TextSize.MAX, font = AppFont.JUA, style = AppStyle.BOLD, reminders = false),
         ).let { it.copy(meds = it.meds + Med("e", "s", "끝난 약", amount = "1포", memo = "식후", endDay = 99L)) }
         val back = Codec.decode(Codec.encode(d))
         assertEquals(d, back)

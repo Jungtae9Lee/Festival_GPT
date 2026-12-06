@@ -20,6 +20,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +58,7 @@ class MainActivity : ComponentActivity() {
             FamilyMedsTheme(
                 font = data?.settings?.font ?: AppFont.PRETENDARD,
                 textSize = data?.settings?.textSize ?: TextSize.NORMAL,
+                look = data?.settings?.style ?: AppStyle.ROUNDED,
             ) {
                 Box(
                     Modifier
@@ -65,6 +73,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                     ) {
                         data?.let { App(vm, it) }
+                        AppNotices(Modifier.align(Alignment.BottomCenter))
                     }
                 }
             }
@@ -147,13 +156,60 @@ fun App(vm: AppViewModel, data: AppData) {
     }
 }
 
+/**
+ * 앱 안 짧은 안내(스낵바, v0.7). 시스템 Toast는 앱 글꼴·글자 크기를 따르지 않아 바꿨다.
+ * 아래 탭 위에 떠서 4초 뒤 사라진다. TalkBack은 내용을 바로 읽는다(liveRegion).
+ */
+@Composable
+private fun AppNotices(modifier: Modifier = Modifier) {
+    val p = pal()
+    var msg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        Cloud.notices.collect { m ->
+            msg = m
+        }
+    }
+    LaunchedEffect(msg) {
+        if (msg != null) {
+            kotlinx.coroutines.delay(4000)
+            msg = null
+        }
+    }
+    val m = msg ?: return
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 88.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Look.cardRadius(look()).coerceAtLeast(8.dp)))
+            .background(p.ink)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(m, style = MaterialTheme.typography.bodyMedium, color = p.paper, modifier = Modifier.weight(1f))
+        Text(
+            "닫기", style = MaterialTheme.typography.labelLarge, color = p.paper,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { msg = null }
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+        )
+    }
+}
+
+/**
+ * 아래 탭 (v0.7 스타일별): 둥근 카드는 아이콘 뒤 옅은 초록 알약 면 + 굵은 이름,
+ * 정돈된 칸은 이름 아래 2dp 밑줄, 또렷한 목록은 진한 알약 면 위 라임 아이콘 + 굵은 이름.
+ */
 @Composable
 private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
     val p = pal()
+    val s = look()
     Column(
         Modifier
             .fillMaxWidth()
-            .background(p.paper)
+            .background(if (s == AppStyle.BOLD) p.paper else p.surface)
             .navigationBarsPadding()
     ) {
         Rule()
@@ -171,16 +227,49 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(role = Role.Tab) { onSelect(t) }
                         .semantics { selected = sel }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(t.icon, null, tint = if (sel) p.ink else p.ink3, modifier = Modifier.size(26.dp))
+                    val pill = sel && s != AppStyle.OUTLINED
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                when {
+                                    !pill -> Color.Transparent
+                                    s == AppStyle.BOLD -> p.primary
+                                    else -> p.accentSoft
+                                }
+                            )
+                            .padding(horizontal = 18.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            t.icon, null,
+                            tint = when {
+                                !sel -> p.ink3
+                                s == AppStyle.BOLD -> p.onPrimary
+                                s == AppStyle.ROUNDED -> p.onSelected
+                                else -> p.ink
+                            },
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(
                         t.label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal),
                         color = if (sel) p.ink else p.ink3,
                     )
+                    if (s == AppStyle.OUTLINED) {
+                        Spacer(Modifier.height(3.dp))
+                        Box(
+                            Modifier
+                                .width(28.dp)
+                                .height(2.dp)
+                                .background(if (sel) p.accent else Color.Transparent)
+                        )
+                    }
                 }
             }
         }

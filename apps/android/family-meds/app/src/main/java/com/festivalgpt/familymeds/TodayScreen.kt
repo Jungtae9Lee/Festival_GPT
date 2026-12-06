@@ -103,30 +103,39 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
         if (data.settings.reminders && data.meds.any { !it.archived }) {
             item { PermissionBanner(onOpenSettings) }
         }
-        byMember.forEach { (member, list) ->
-            item(key = "g-${member.id}") { SectionGap() }
-            item(key = "h-${member.id}") { MemberHeader(member, list) }
-            if (list.isEmpty()) {
-                item(key = "e-${member.id}") {
-                    Text(
-                        "오늘은 챙길 게 없어요",
-                        style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-                        modifier = Modifier.padding(start = ScreenPad, bottom = 16.dp),
-                    )
+        // v0.7 스타일: 둥근 카드는 사람마다 흰 카드, 정돈된 칸은 사람별 테두리 패널, 또렷한 목록은 구분선으로 나눈 줄 목록
+        byMember.entries.forEachIndexed { gi, (member, list) ->
+            item(key = "m-${member.id}") {
+                val st = look()
+                val hPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+                if (st == AppStyle.BOLD) {
+                    if (gi > 0) Rule(Modifier.padding(horizontal = ScreenPad))
+                } else {
+                    Spacer(Modifier.height(if (gi == 0) 4.dp else 12.dp))
+                }
+                StyleCard(inner = false) {
+                    MemberHeader(member, list, hPad)
+                    if (list.isEmpty()) {
+                        Text(
+                            "오늘은 챙길 게 없어요",
+                            style = MaterialTheme.typography.bodyMedium, color = p.ink3,
+                            modifier = Modifier.padding(start = hPad, end = hPad, bottom = 16.dp),
+                        )
+                    }
+                    list.forEachIndexed { i, dose ->
+                        if (i > 0 && st != AppStyle.ROUNDED) Rule(Modifier.padding(horizontal = hPad))
+                        val recorder = dose.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
+                        DoseRow(
+                            dose, today, today, recorder,
+                            onMark = { vm.markTaken(dose, today) },
+                            onSetTime = { vm.setTakenAt(dose, it) },
+                            onUnmark = { vm.unmark(dose) },
+                            hPad = hPad,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
-            list.forEach { dose ->
-                item(key = dose.key) {
-                    val recorder = dose.takenBy?.takeIf { data.family != null }?.let { id -> data.members.firstOrNull { it.id == id } }
-                    DoseRow(
-                        dose, today, today, recorder,
-                        onMark = { vm.markTaken(dose, today) },
-                        onSetTime = { vm.setTakenAt(dose, it) },
-                        onUnmark = { vm.unmark(dose) },
-                    )
-                }
-            }
-            item(key = "s-${member.id}") { Spacer(Modifier.height(8.dp)) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -162,19 +171,53 @@ private fun Welcome(onAdd: () -> Unit, onSample: () -> Unit) {
     }
 }
 
-/** 맨 위 한 줄 요약: 얼굴 둘레에 진행 고리 + "엄마 2/3" */
+/**
+ * 맨 위 요약 (v0.7 스타일별): 둥근 카드는 흰 카드 속 큰 '먹은 수/전체', 정돈된 칸은 테두리 패널 속 전체 진행,
+ * 또렷한 목록은 배경 위 가장 큰 '남은 건수'. 아래에 가족 얼굴 둘레 진행 고리 + "엄마 2/3".
+ */
 @Composable
 private fun SummaryStrip(data: AppData, today: LocalDate, byMember: Map<Member, List<Dose>>) {
     val p = pal()
+    val st = look()
     val all = byMember.values.flatten()
     val total = all.size
     val taken = all.count { it.taken }
-    Column(Modifier.padding(bottom = 20.dp)) {
+    val left = total - taken
+    val frac by rememberFrameFloat(if (total == 0) 0f else taken.toFloat() / total)
+    val num = keyNumberStyle(LocalAppFont.current, st)
+    StyleCard(Modifier.padding(bottom = if (st == AppStyle.BOLD) 16.dp else 8.dp)) {
+        if (total > 0) {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                if (st == AppStyle.BOLD) {
+                    Text(if (left == 0) "오늘 남은 약 없음" else "오늘 남은 약", style = MaterialTheme.typography.titleSmall, color = p.ink2)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (left == 0) "다 챙겼어요" else "$left", style = if (left == 0) MaterialTheme.typography.headlineMedium else num, color = if (left == 0) p.done else p.ink)
+                        if (left > 0) Text("개", style = MaterialTheme.typography.titleLarge, color = p.ink, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+                    }
+                    Text("가족 전체 $taken/$total 먹음", style = MaterialTheme.typography.bodyMedium, color = p.ink3)
+                } else {
+                    Text(if (st == AppStyle.OUTLINED) "전체 진행" else "오늘 먹은 약", style = MaterialTheme.typography.titleSmall, color = p.ink2)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("$taken", style = num, color = p.ink)
+                        Text("/$total", style = MaterialTheme.typography.titleLarge, color = p.ink3, modifier = Modifier.padding(start = 2.dp, bottom = 4.dp))
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (left == 0) "모두 다 챙겼어요" else "아직 ${left}개 남았어요",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (left == 0) p.done else p.ink2,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            StyleProgress(taken, total, frac)
+            Spacer(Modifier.height(16.dp))
+        }
         Row(
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = ScreenPad),
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             byMember.forEach { (m, list) ->
@@ -198,27 +241,17 @@ private fun SummaryStrip(data: AppData, today: LocalDate, byMember: Map<Member, 
                     Text(m.name, style = MaterialTheme.typography.labelMedium, color = p.ink2, maxLines = 1)
                     Text(
                         if (n == 0) "-" else "$t/$n",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = if (n > 0 && t == n) p.accent else p.ink,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (n > 0 && t == n) p.done else p.ink,
                     )
                 }
             }
-        }
-        if (total > 0) {
-            Spacer(Modifier.height(12.dp))
-            val left = total - taken
-            Text(
-                if (left == 0) "오늘 우리 가족 모두 다 챙겼어요" else "가족 전체 $taken/$total · 아직 ${left}개 남았어요",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (left == 0) p.accent else p.ink3,
-                modifier = Modifier.padding(horizontal = ScreenPad),
-            )
         }
     }
 }
 
 @Composable
-private fun MemberHeader(member: Member, list: List<Dose>) {
+private fun MemberHeader(member: Member, list: List<Dose>, hPad: Dp) {
     val p = pal()
     val t = list.count { it.taken }
     val n = list.size
@@ -234,9 +267,10 @@ private fun MemberHeader(member: Member, list: List<Dose>) {
         if (done) frameProgress(AnimConfig.DONE_MS) { pop.floatValue = it } else pop.floatValue = 0f
     }
 
-    Column(Modifier.padding(horizontal = ScreenPad)) {
+    val st = look()
+    Column(Modifier.padding(horizontal = hPad)) {
         Row(
-            Modifier.padding(top = 20.dp, bottom = 12.dp),
+            Modifier.padding(top = if (st == AppStyle.BOLD) 20.dp else 16.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(member, 40.dp)
@@ -248,35 +282,25 @@ private fun MemberHeader(member: Member, list: List<Dose>) {
                 Row(
                     Modifier
                         .scale(s)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(p.accentSoft2)
+                        .clip(Look.chipShape(st))
+                        .background(p.doneFill)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(AppIcons.Check, null, tint = p.accentText, modifier = Modifier.size(16.dp))
+                    Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("다 챙겼어요", style = MaterialTheme.typography.labelLarge, color = p.accentText)
+                    Text("다 챙겼어요", style = MaterialTheme.typography.labelLarge, color = p.done)
                 }
             } else if (n > 0) {
-                Text("$t/$n", style = MaterialTheme.typography.titleMedium, color = p.ink2)
+                if (st == AppStyle.BOLD) {
+                    Text("${n - t}개 남음", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = p.ink)
+                } else {
+                    Text("$t/$n", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), color = p.ink2)
+                }
             }
         }
         if (n > 0) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(p.paper3)
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(bar.coerceIn(0f, 1f))
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(p.accent)
-                )
-            }
+            StyleProgress(t, n, bar)
             Spacer(Modifier.height(4.dp))
         }
     }
@@ -292,9 +316,9 @@ private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
             .padding(horizontal = ScreenPad)
             .padding(bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.paper2)
-            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .clip(RoundedCornerShape(Look.cardRadius(look())))
+            .background(if (look() == AppStyle.BOLD) p.paper2 else p.surface)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
@@ -332,6 +356,7 @@ fun DoseRow(
     onSetTime: (Long) -> Unit,
     onUnmark: () -> Unit,
     showMember: Boolean = false,
+    hPad: Dp = ScreenPad,
 ) {
     val p = pal()
     val view = LocalView.current
@@ -373,7 +398,7 @@ fun DoseRow(
             .semantics(mergeDescendants = true) {
                 if (!dose.taken) stateDescription = "아직 안 먹음"
             }
-            .padding(start = ScreenPad, end = ScreenPad - 10.dp),
+            .padding(start = hPad, end = (hPad - 10.dp).coerceAtLeast(0.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showMember) {
@@ -589,9 +614,9 @@ private fun PermissionBanner(onOpenSettings: () -> Unit) {
             .padding(horizontal = ScreenPad)
             .padding(bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.paper2)
-            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .clip(RoundedCornerShape(Look.cardRadius(look())))
+            .background(if (look() == AppStyle.BOLD) p.paper2 else p.surface)
+            .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(AppIcons.Bell, null, tint = p.accent, modifier = Modifier.size(20.dp))

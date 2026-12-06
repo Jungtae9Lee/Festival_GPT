@@ -39,6 +39,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.semantics.focused
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Density
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, data: AppData) {
@@ -57,9 +80,10 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
         ScreenTitle("설정")
 
         SectionLabel("보기")
-        DisplaySettings(s.textSize, s.font,
+        DisplaySettings(s.textSize, s.font, s.style,
             onSize = { v -> vm.setSettings { it.copy(textSize = v) } },
             onFont = { v -> vm.setSettings { it.copy(font = v) } },
+            onStyle = { v -> vm.setSettings { it.copy(style = v) } },
         )
 
         SectionGap(Modifier.padding(top = 12.dp))
@@ -148,7 +172,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이 디자인 시스템의 색·글자·간격을 참고했어요.\n" +
+                "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이 디자인 시스템을 바탕으로, 스타일 3종은 엑시 위젯의 스타일 고르기 방식을 참고했어요.\n" +
                     "가족 얼굴 그림: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n" +
                     "글꼴: 모두 SIL Open Font License 1.1 — Pretendard(길형진), Noto Sans KR(Google·Adobe), " +
                     "나눔고딕(NAVER), 고운돋움(류양희), 주아(우아한형제들). 본고딕·고운돋움·주아는 앱 크기를 줄이려고 " +
@@ -169,112 +193,298 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
     }
 }
 
-/** 글자 크기 5단계 + 글꼴 고르기. 둘 다 이 휴대폰에만 저장된다(가족 공유 데이터 아님). */
+/**
+ * 보기 설정 (v0.7): 글자 크기 슬라이더 · 글꼴 드롭다운 · 미리보기 · 스타일 3종.
+ * 모두 이 휴대폰에만 저장된다(가족 공유 데이터 아님).
+ */
 @Composable
-private fun DisplaySettings(size: TextSize, font: AppFont, onSize: (TextSize) -> Unit, onFont: (AppFont) -> Unit) {
+private fun DisplaySettings(
+    size: TextSize, font: AppFont, style: AppStyle,
+    onSize: (TextSize) -> Unit, onFont: (AppFont) -> Unit, onStyle: (AppStyle) -> Unit,
+) {
     val p = pal()
-    val density = LocalDensity.current
-    // 미리보기: 지금 고른 글꼴·크기가 바로 반영된 앱 글자 그대로
-    Column(
-        Modifier
-            .padding(horizontal = ScreenPad, vertical = 8.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.paper2)
-            .padding(16.dp)
-    ) {
-        Text("미리보기", style = MaterialTheme.typography.labelMedium, color = p.ink3)
-        Spacer(Modifier.height(6.dp))
-        Text("엄마 · 아침 챙길 시간", style = MaterialTheme.typography.titleMedium)
-        Text("종합비타민 1알 · 식후", style = MaterialTheme.typography.bodyLarge, color = p.ink2)
-        Spacer(Modifier.height(4.dp))
-        Text("${size.label} · ${font.label}", style = MaterialTheme.typography.bodySmall, color = p.accentText)
+    // 끄는 동안에는 미리보기만 바뀌고, 손을 떼면 앱 전체에 적용한다(끄는 중에 화면이 커지며 슬라이더가 손가락 밑에서 밀리지 않게)
+    var dragValue by remember { mutableStateOf<Float?>(null) }
+    val shown = dragValue?.let { TextSize.atSlider(it) } ?: size
+    val interaction = remember { MutableInteractionSource() }
+    val dragged by interaction.collectIsDraggedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val sliderFocused by interaction.collectIsFocusedAsState()
+    // TalkBack·키보드로 조절하면 끌기 없이 값만 바뀐다 → 바로 적용
+    LaunchedEffect(dragValue, dragged, pressed) {
+        val v = dragValue ?: return@LaunchedEffect
+        if (!dragged && !pressed) {
+            onSize(TextSize.atSlider(v))
+            dragValue = null
+        }
     }
 
-    Text(
-        "글자 크기", style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 16.dp, bottom = 8.dp),
-    )
+    Row(
+        Modifier.padding(start = ScreenPad, end = ScreenPad, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("글자 크기", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(shown.label, style = MaterialTheme.typography.titleMedium, color = p.accentText)
+    }
     Row(
         Modifier
             .padding(horizontal = ScreenPad)
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextSize.entries.forEach { t ->
-            val sel = t == size
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (sel) p.accentSoft else p.paper2)
-                    .border(if (sel) 2.dp else 0.dp, if (sel) p.accent else Color.Transparent, RoundedCornerShape(12.dp))
-                    .selectable(sel, role = Role.RadioButton) { onSize(t) }
-                    .semantics { contentDescription = "글자 크기 ${t.label}" },
-                contentAlignment = Alignment.Center,
-            ) {
-                // 단추 속 '가'는 휴대폰 글자 크기와 상관없이 단계만큼만 커진다(넘치지 않게)
-                Text(
-                    "가",
-                    fontSize = with(density) { (15 * t.scale).dp.toSp() },
-                    fontWeight = FontWeight.Bold,
-                    color = if (sel) p.accentText else p.ink2,
-                    maxLines = 1,
-                )
-            }
+        // 양 끝 '가'는 휴대폰 글자 크기와 상관없이 작게/크게 고정(넘치지 않게)
+        val density = LocalDensity.current
+        Text("가", fontSize = with(density) { 14.dp.toSp() }, color = p.ink3, modifier = Modifier.clearAndSetSemantics {})
+        Slider(
+            value = dragValue ?: size.sliderValue,
+            onValueChange = { dragValue = it },
+            onValueChangeFinished = {
+                dragValue?.let { onSize(TextSize.atSlider(it)) }
+                dragValue = null
+            },
+            valueRange = 0f..(TextSize.entries.size - 1).toFloat(),
+            steps = TextSize.entries.size - 2,
+            interactionSource = interaction,
+            colors = SliderDefaults.colors(
+                thumbColor = p.accent, activeTrackColor = p.accent, inactiveTrackColor = p.paper3,
+                activeTickColor = p.onAccent.copy(alpha = 0.7f), inactiveTickColor = p.ink4,
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 12.dp)
+                .heightIn(min = 48.dp)
+                // TalkBack: "글자 크기, 보통, 슬라이더" 한 덩어리로 읽고, 위아래 쓸기·볼륨키로 한 단계씩 바로 적용
+                .clearAndSetSemantics {
+                    contentDescription = "글자 크기"
+                    stateDescription = shown.label
+                    focused = sliderFocused
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        shown.sliderValue, 0f..(TextSize.entries.size - 1).toFloat(), steps = TextSize.entries.size - 2,
+                    )
+                    setProgress("글자 크기 바꾸기") { v ->
+                        val t = TextSize.atSlider(v)
+                        if (t != size) onSize(t)
+                        true
+                    }
+                },
+        )
+        Text("가", fontSize = with(density) { 24.dp.toSp() }, fontWeight = FontWeight.Bold, color = p.ink3, modifier = Modifier.clearAndSetSemantics {})
+    }
+    Row(Modifier.padding(horizontal = ScreenPad).fillMaxWidth()) {
+        Text("작게", style = MaterialTheme.typography.labelMedium, color = p.ink3, modifier = Modifier.weight(1f).clearAndSetSemantics {})
+        Text("최대", style = MaterialTheme.typography.labelMedium, color = p.ink3, modifier = Modifier.clearAndSetSemantics {})
+    }
+
+    Text(
+        "글꼴", style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 20.dp, bottom = 8.dp),
+    )
+    FontDropdown(font, onFont)
+
+    // 미리보기: 지금 고른 글꼴·크기(끄는 중인 값 포함)가 바로 반영된 앱 글자 그대로
+    val appDensity = LocalDensity.current
+    val sysScale = LocalConfiguration.current.fontScale
+    val previewDensity = if (shown == size) appDensity else Density(appDensity.density, TextSize.effectiveFontScale(sysScale, shown))
+    CompositionLocalProvider(LocalDensity provides previewDensity) {
+        Column(
+            Modifier
+                .padding(horizontal = ScreenPad)
+                .padding(top = 16.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Look.cardRadius(look())))
+                .background(p.paper2)
+                .padding(16.dp)
+        ) {
+            Text("미리보기", style = MaterialTheme.typography.labelMedium, color = p.ink3)
+            Spacer(Modifier.height(6.dp))
+            Text("엄마 · 아침 챙길 시간", style = MaterialTheme.typography.titleMedium)
+            Text("종합비타민 1알 · 식후", style = MaterialTheme.typography.bodyLarge, color = p.ink2)
+            Spacer(Modifier.height(4.dp))
+            Text("${shown.label} · ${font.label}", style = MaterialTheme.typography.bodySmall, color = p.accentText)
         }
     }
     Text(
-        "${size.label} — 휴대폰 설정의 글자 크기 위에 한 번 더 적용돼요. 둘을 합쳐 2배까지만 커져요.",
+        "휴대폰 설정의 글자 크기 위에 한 번 더 적용돼요. 둘을 합쳐 2배까지만 커져요.",
         style = MaterialTheme.typography.bodySmall, color = p.ink3,
         modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
     )
 
     Text(
-        "글꼴", style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 12.dp, bottom = 4.dp),
+        "스타일", style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 16.dp, bottom = 8.dp),
     )
-    Column(Modifier.selectableGroup()) {
-        AppFont.entries.forEach { f ->
-            val sel = f == font
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .selectable(sel, role = Role.RadioButton) { onFont(f) }
-                    .padding(horizontal = ScreenPad, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    // 글꼴 이름을 그 글꼴로 보여 준다
-                    Text(f.label, style = typographyFor(f).titleMedium)
-                    Text(f.note, style = typographyFor(f).bodyMedium, color = p.ink3)
-                }
-                Spacer(Modifier.width(12.dp))
-                RadioDot(sel)
-            }
+    Column(
+        Modifier
+            .padding(horizontal = ScreenPad)
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(if (look() == AppStyle.BOLD) 0.dp else 12.dp),
+    ) {
+        AppStyle.entries.forEachIndexed { i, st ->
+            if (i > 0 && look() == AppStyle.BOLD) Rule()
+            StyleOption(st, st == style) { onStyle(st) }
         }
     }
     Text(
-        "글꼴과 글자 크기는 이 휴대폰에만 저장돼요. 가족 휴대폰에는 바뀌지 않아요.",
+        "글꼴·글자 크기·스타일은 이 휴대폰에만 저장돼요. 가족 휴대폰에는 바뀌지 않아요.",
         style = MaterialTheme.typography.bodySmall, color = p.ink3,
         modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
     )
 }
 
+/** 글꼴 드롭다운: 누르면 6가지가 펼쳐지고, 각 항목은 그 글꼴로 이름을 보여 준다 */
 @Composable
-private fun RadioDot(selected: Boolean) {
+private fun FontDropdown(font: AppFont, onFont: (AppFont) -> Unit) {
     val p = pal()
-    Box(
+    val s = look()
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Look.inputRadius(s))
+    Box(Modifier.padding(horizontal = ScreenPad)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clip(shape)
+                .background(if (s == AppStyle.OUTLINED) p.surface else p.paper2)
+                .border(if (open || s == AppStyle.OUTLINED) 1.dp else 0.dp, if (open) p.accent else if (s == AppStyle.OUTLINED) p.outline else Color.Transparent, shape)
+                .clickable(role = Role.DropdownList, onClickLabel = "글꼴 목록 열기") { open = true }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "글꼴, ${font.label}"
+                    stateDescription = if (open) "펼쳐짐" else "접힘"
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(font.label, style = typographyFor(font, s).titleMedium)
+                Text(font.note, style = typographyFor(font, s).bodySmall, color = p.ink3)
+            }
+            Icon(AppIcons.ChevronDown, null, tint = p.ink2, modifier = Modifier.size(22.dp).rotate(if (open) 180f else 0f))
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = p.surface,
+            shape = RoundedCornerShape(Look.inputRadius(s).coerceAtLeast(8.dp)),
+            modifier = Modifier.fillMaxWidth(0.9f),
+        ) {
+            AppWindowContent {
+                AppFont.entries.forEach { f ->
+                    val sel = f == font
+                    DropdownMenuItem(
+                        text = {
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                // 주아는 주아체로, 나눔고딕은 나눔고딕으로…
+                                Text(f.label, style = typographyFor(f, s).titleMedium, color = if (sel) p.accentText else p.ink)
+                                Text(f.note, style = typographyFor(f, s).bodySmall, color = p.ink3)
+                            }
+                        },
+                        trailingIcon = if (sel) ({ Icon(AppIcons.Check, null, tint = p.accent, modifier = Modifier.size(20.dp)) }) else null,
+                        onClick = { onFont(f); open = false },
+                        modifier = Modifier
+                            .heightIn(min = 56.dp)
+                            .background(if (sel) p.accentSoft else Color.Transparent)
+                            .semantics { selected = sel },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 스타일 한 칸: 이름·설명·색 견본·작은 미리보기. 카드 전체가 누르는 곳 */
+@Composable
+private fun StyleOption(st: AppStyle, sel: Boolean, onClick: () -> Unit) {
+    val p = pal()
+    val cur = look()
+    val shape = RoundedCornerShape(Look.cardRadius(cur))
+    val dark = isSystemInDarkTheme()
+    val sp = paletteFor(st, dark)
+    Row(
         Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .border(2.dp, if (selected) p.accent else p.line, CircleShape),
-        contentAlignment = Alignment.Center,
+            .fillMaxWidth()
+            .then(
+                when (cur) {
+                    AppStyle.ROUNDED -> Modifier.clip(shape).background(if (sel) p.accentSoft else p.surface)
+                    AppStyle.OUTLINED -> Modifier.clip(shape).background(p.surface).border(if (sel) 2.dp else 1.dp, if (sel) p.accent else p.rule, shape)
+                    AppStyle.BOLD -> Modifier.background(if (sel) p.accentSoft else Color.Transparent)
+                }
+            )
+            .selectable(sel, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = if (cur == AppStyle.BOLD) 8.dp else 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selected) Box(Modifier.size(12.dp).clip(CircleShape).background(p.accent))
+        Column(Modifier.weight(1f)) {
+            Text("${st.ordinal + 1}. ${st.label}", style = MaterialTheme.typography.titleMedium)
+            if (sel) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AppIcons.Check, null, tint = p.accentText, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(2.dp))
+                    Text("선택됨", style = MaterialTheme.typography.labelMedium, color = p.accentText)
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(st.note, style = MaterialTheme.typography.bodyMedium, color = p.ink2)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.clearAndSetSemantics {}) {
+                listOf(sp.paper, sp.surface, sp.accent).forEach { c ->
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(c).border(1.dp, p.rule, CircleShape))
+                }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        // 그 스타일 자체의 색·모양으로 그린 작은 오늘 화면 (장식)
+        CompositionLocalProvider(LocalPalette provides sp, LocalAppStyle provides st) {
+            StyleThumb(Modifier.clearAndSetSemantics {})
+        }
+    }
+}
+
+@Composable
+private fun StyleThumb(modifier: Modifier = Modifier) {
+    val p = pal()
+    val st = look()
+    val density = LocalDensity.current
+    // 썸네일 글자는 앱 글자 크기와 상관없이 고정(칸을 넘지 않게)
+    val fs = { v: Int -> with(density) { v.dp.toSp() } }
+    Column(
+        modifier
+            .width(112.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(p.paper)
+            .border(1.dp, p.rule, RoundedCornerShape(8.dp))
+            .padding(8.dp)
+    ) {
+        val inner = RoundedCornerShape(Look.cardRadius(st) / 2)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    when (st) {
+                        AppStyle.ROUNDED -> Modifier.clip(inner).background(p.surface).padding(6.dp)
+                        AppStyle.OUTLINED -> Modifier.clip(inner).background(p.surface).border(1.dp, p.rule, inner).padding(6.dp)
+                        AppStyle.BOLD -> Modifier.padding(vertical = 2.dp)
+                    }
+                )
+        ) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("오늘 ", fontSize = fs(10), color = p.ink3, maxLines = 1)
+                Text(
+                    "2/5", fontSize = fs(if (st == AppStyle.BOLD) 18 else 14),
+                    fontWeight = FontWeight.Bold, color = p.ink, maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            StyleProgress(2, 5, 0.4f)
+            Spacer(Modifier.height(6.dp))
+            Box(
+                Modifier
+                    .clip(Look.buttonShape(st))
+                    .background(p.primary)
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text("먹었음", fontSize = fs(10), fontWeight = FontWeight.Bold, color = p.onPrimary, maxLines = 1)
+            }
+        }
     }
 }
 

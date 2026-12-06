@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -157,10 +156,8 @@ fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String =
 @Composable
 fun CancelRecordDialog(dose: Dose, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val p = pal()
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text("기록을 취소할까요?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
@@ -193,10 +190,8 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
     val time = rememberTimePickerState(at.hour, at.minute, is24Hour = false)
     val pickDay = LocalDate.ofEpochDay(day)
 
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text("복약 시간 수정", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -263,23 +258,24 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
         )
         DatePickerDialog(
             onDismissRequest = { pickingDay = false },
-            colors = DatePickerDefaults.colors(containerColor = p.paper),
+            colors = DatePickerDefaults.colors(containerColor = p.surface),
             confirmButton = {
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }
                     error = false
                     pickingDay = false
-                }) { Text("확인", style = MaterialTheme.typography.labelLarge, color = p.accentText) }
+                }) { AppWindowContent { Text("확인", style = MaterialTheme.typography.labelLarge, color = p.accentText) } }
             },
             dismissButton = {
-                TextButton(onClick = { pickingDay = false }) { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) }
+                TextButton(onClick = { pickingDay = false }) { AppWindowContent { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) } }
             },
         ) {
+            // 날짜 칸은 크기가 정해져 있어 글자만 키우면 넘친다 → 달력 숫자는 휴대폰 글자 크기, 글꼴만 앱 설정
             DatePicker(
                 state = state,
                 showModeToggle = false,
                 colors = DatePickerDefaults.colors(
-                    containerColor = p.paper,
+                    containerColor = p.surface,
                     selectedDayContainerColor = p.accent,
                     selectedDayContentColor = p.onAccent,
                     todayDateBorderColor = p.accent,

@@ -37,6 +37,7 @@ object Codec {
         o.put("settings", JSONObject().apply {
             put("textSize", d.settings.textSize.name)
             put("font", d.settings.font.id)
+            put("style", d.settings.style.id)
             // v0.5 이하로 되돌려 설치해도 큰 글씨가 이어지게
             put("bigText", d.settings.textSize.scale >= TextSize.XLARGE.scale)
             put("reminders", d.settings.reminders)
@@ -78,6 +79,7 @@ object Codec {
             textSize = TextSize.parse(s?.optString("textSize"))
                 ?: if (s?.optBoolean("bigText", false) == true) TextSize.XLARGE else TextSize.NORMAL,
             font = AppFont.parse(s?.optString("font")),
+            style = AppStyle.parse(s?.optString("style")),
             reminders = s?.optBoolean("reminders", true) ?: true,
             remindMineOnly = s?.optBoolean("mineOnly", false) ?: false,
         )

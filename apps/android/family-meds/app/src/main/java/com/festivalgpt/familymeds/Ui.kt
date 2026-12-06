@@ -12,6 +12,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -56,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,7 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-val ScreenPad = 20.dp
+/** 화면 좌우 여백 (v0.7 스타일 명세: 16) */
+val ScreenPad = 16.dp
 
 @Composable
 fun pal(): Palette = LocalPalette.current
@@ -104,44 +108,67 @@ fun AvatarArtwork(kind: AvatarKind, cloth: Color, modifier: Modifier = Modifier)
 @Composable
 fun Avatar(member: Member, size: Dp = 40.dp, modifier: Modifier = Modifier) {
     val p = pal()
+    val s = look()
     val kind = AvatarKind.of(member.icon)
+    // 둥근 카드: 가족 색을 옅게 섞은 동그라미 / 정돈된 칸: 반경 8 중립 칸 안의 동그라미 / 또렷한 목록: 중립 동그라미 + 작은 가족 색 점
+    val circle = if (s == AppStyle.OUTLINED) size * 0.9f else size
+    val bg = if (s == AppStyle.BOLD) p.paper2 else p.memberBg(member.color)
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
-            .background(p.memberBg(member.color)),
+            .then(if (s == AppStyle.OUTLINED) Modifier.clip(RoundedCornerShape(8.dp)).background(p.paper2) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (kind != null) {
-            AvatarArtwork(kind, p.member(member.color), Modifier.matchParentSize())
-        } else {
-            Text(
-                member.name.take(1).ifBlank { "?" },
-                color = p.memberInk(member.color),
-                fontSize = with(LocalDensity.current) { (size * 0.42f).toSp() },
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+        Box(
+            Modifier
+                .size(circle)
+                .clip(CircleShape)
+                .background(bg),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (kind != null) {
+                AvatarArtwork(kind, p.member(member.color), Modifier.matchParentSize())
+            } else {
+                Text(
+                    member.name.take(1).ifBlank { "?" },
+                    color = if (s == AppStyle.BOLD) p.ink else p.memberInk(member.color),
+                    fontSize = with(LocalDensity.current) { (circle * 0.42f).toSp() },
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (s == AppStyle.BOLD) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(size * 0.3f)
+                    .clip(CircleShape)
+                    .background(p.paper)
+                    .padding(size * 0.05f)
+                    .clip(CircleShape)
+                    .background(p.member(member.color))
             )
         }
     }
 }
 
-/** 주 버튼: 꽉 찬 초록, 56dp, 모서리 12 */
+/** 주 버튼: 주색 면, 56dp. 모양은 스타일(알약형 / 반경 8 / 진한 알약형) */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val p = pal()
     Box(
         modifier
             .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) p.accent else p.paper3)
+            .clip(Look.buttonShape(look()))
+            .background(if (enabled) p.primary else p.paper3)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (enabled) p.onAccent else p.ink4, textAlign = TextAlign.Center,
+            color = if (enabled) p.onPrimary else p.ink4, textAlign = TextAlign.Center,
         )
     }
 }
@@ -151,11 +178,15 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color? = null) {
     val p = pal()
     val c = color ?: p.ink2
+    val shape = Look.buttonShape(look())
     Row(
         modifier
             .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.paper3)
+            .clip(shape)
+            .then(
+                if (look() == AppStyle.OUTLINED) Modifier.background(p.surface).border(1.dp, p.outline, shape)
+                else Modifier.background(p.paper2)
+            )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -200,14 +231,14 @@ fun SmallButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
     val p = pal()
     Box(
         modifier
-            .defaultMinSize(minHeight = 40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(p.accentSoft2)
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(Look.chipShape(look()))
+            .background(p.accentSoft)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.labelLarge, color = p.accentText)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = p.onSelected)
     }
 }
 
@@ -245,13 +276,27 @@ fun AppTextField(
                 .fillMaxWidth()
                 .semantics { if (label != null) contentDescription = label },
             decorationBox = { inner ->
+                // 둥근 카드: 반경 12 채운 면 / 정돈된 칸: 반경 8, 1dp 테두리 / 또렷한 목록: 반경 4 채운 면 + 하단 경계
+                val s = look()
+                val shape = RoundedCornerShape(Look.inputRadius(s))
+                val edge = if (focused) p.accent else p.outline
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(p.paper2)
-                        .then(if (focused) Modifier.border(1.5.dp, p.accent, RoundedCornerShape(10.dp)) else Modifier)
+                        .clip(shape)
+                        .background(if (s == AppStyle.OUTLINED) p.surface else p.paper2)
+                        .then(
+                            when {
+                                s == AppStyle.OUTLINED -> Modifier.border(if (focused) 2.dp else 1.dp, edge, shape)
+                                s == AppStyle.BOLD -> Modifier.drawBehind {
+                                    val w = (if (focused) 2.dp else 1.dp).toPx()
+                                    drawRect(edge, Offset(0f, size.height - w), Size(size.width, w))
+                                }
+                                focused -> Modifier.border(1.5.dp, p.accent, shape)
+                                else -> Modifier
+                            }
+                        )
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     contentAlignment = if (textStyle.textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart,
                 ) {
@@ -265,15 +310,19 @@ fun AppTextField(
     }
 }
 
-/** 구역 사이 띠: 회색 면 10dp (카드 대신 구역을 나눈다) */
+/** 구역 사이: 둥근 카드는 빈 간격, 정돈된 칸·또렷한 목록은 1dp 구분선 (v0.7) */
 @Composable
 fun SectionGap(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(10.dp)
-            .background(pal().paper2)
-    )
+    when (look()) {
+        AppStyle.ROUNDED -> Spacer(modifier.fillMaxWidth().height(12.dp))
+        else -> Box(
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp)
+                .height(1.dp)
+                .background(pal().rule)
+        )
+    }
 }
 
 @Composable
@@ -368,13 +417,14 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color? = null) {
     val p = pal()
-    val shape = RoundedCornerShape(10.dp)
+    val s = look()
+    val shape = Look.chipShape(s)
     Row(
         modifier
-            .defaultMinSize(minHeight = 44.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
-            .background(if (selected) p.accentSoft else p.paper2)
-            .border(1.dp, if (selected) p.accent else Color.Transparent, shape)
+            .background(if (selected) p.accentSoft else if (s == AppStyle.OUTLINED) p.surface else p.paper2)
+            .border(1.dp, if (selected) p.accent else if (s == AppStyle.OUTLINED) p.rule else Color.Transparent, shape)
             .clickable(role = Role.Checkbox, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -384,7 +434,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             Box(Modifier.size(10.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) p.accentText else p.ink2)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = if (selected) p.onSelected else p.ink2)
     }
 }
 
@@ -422,10 +472,8 @@ fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean
 fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
     val p = pal()
     val state = rememberTimePickerState(initialMinute / 60, initialMinute % 60, is24Hour = false)
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = {
             TimePicker(
@@ -452,10 +500,8 @@ fun TimePickDialog(initialMinute: Int, title: String, onDismiss: () -> Unit, onP
 @Composable
 fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     val p = pal()
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text(title, style = MaterialTheme.typography.titleLarge) },
         text = { Text(body, style = MaterialTheme.typography.bodyLarge, color = p.ink2) },
         confirmButton = {
@@ -464,5 +510,30 @@ fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () ->
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) }
         },
+    )
+}
+
+/**
+ * 앱 공통 대화상자 (v0.7). M3 AlertDialog와 같지만, 대화상자 창 안에서도 앱 글자 크기가 그대로 적용되게
+ * 각 칸을 [AppWindowContent]로 감싼다. 바탕색·모서리도 앱 기본값으로 맞춘다.
+ */
+@Composable
+fun AppAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    containerColor: Color = pal().surface,
+    shape: Shape = Look.dialogShape(look()),
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = { AppWindowContent(confirmButton) },
+        dismissButton = dismissButton?.let { b -> { AppWindowContent(b) } },
+        title = title?.let { t -> { AppWindowContent(t) } },
+        text = text?.let { t -> { AppWindowContent(t) } },
+        containerColor = containerColor,
+        shape = shape,
     )
 }

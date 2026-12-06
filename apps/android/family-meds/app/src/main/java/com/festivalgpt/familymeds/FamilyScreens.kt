@@ -66,14 +66,18 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
                 modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
             )
         }
+        val st = look()
+        val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+        StyleCard(inner = false) {
         data.members.forEachIndexed { i, m ->
             val meds = data.meds.filter { it.memberId == m.id && !it.archived }
+            if (i > 0) Rule(Modifier.padding(horizontal = rowPad))
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 80.dp)
                     .clickable(role = Role.Button) { onOpenMember(m.id) }
-                    .padding(horizontal = ScreenPad, vertical = 12.dp),
+                    .padding(horizontal = rowPad, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(m, 48.dp)
@@ -89,12 +93,13 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
                 Icon(AppIcons.ChevronRight, null, tint = p.ink4)
             }
         }
+        if (data.members.isNotEmpty()) Rule(Modifier.padding(horizontal = rowPad))
         Row(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 72.dp)
                 .clickable(role = Role.Button, onClick = onAddMember)
-                .padding(horizontal = ScreenPad, vertical = 12.dp),
+                .padding(horizontal = rowPad, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -108,6 +113,7 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
             }
             Spacer(Modifier.width(14.dp))
             Text("가족 추가", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = p.accentText)
+        }
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -150,14 +156,17 @@ fun MemberPage(
             Spacer(Modifier.height(12.dp))
             SectionGap()
             SectionLabel("약·영양제")
+            val st = look()
+            val rowPad = if (st == AppStyle.BOLD) 0.dp else Look.cardPad(st)
+            if (meds.isNotEmpty()) StyleCard(inner = false) {
             meds.forEachIndexed { i, med ->
-                if (i > 0) Rule(Modifier.padding(horizontal = ScreenPad))
+                if (i > 0) Rule(Modifier.padding(horizontal = rowPad))
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 76.dp)
                         .clickable(role = Role.Button) { onEditMed(m.id, med.id) }
-                        .padding(horizontal = ScreenPad, vertical = 14.dp),
+                        .padding(horizontal = rowPad, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -172,6 +181,7 @@ fun MemberPage(
                     }
                     Icon(AppIcons.ChevronRight, null, tint = p.ink4)
                 }
+            }
             }
             if (meds.isEmpty()) {
                 Text(
@@ -231,7 +241,8 @@ fun MemberEditor(
                 )
             }
 
-            EditorLabel("얼굴")
+            // v0.7: 둥근 카드는 둥근 묶음, 정돈된 칸은 얼굴·색을 각각 테두리 구획에, 또렷한 목록은 구분선으로 나눈다
+            EditorSection("얼굴") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 AvatarChoice(
                     label = "글자", selected = icon.isEmpty(), onClick = { icon = "" },
@@ -245,7 +256,8 @@ fun MemberEditor(
                 }
             }
 
-            EditorLabel("색")
+            }
+            EditorSection("색") {
             // 8가지: 한 줄에 다 안 들어가면 다음 줄로
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 p.members.forEachIndexed { i, c ->
@@ -277,6 +289,7 @@ fun MemberEditor(
                 style = MaterialTheme.typography.labelMedium, color = p.ink3,
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp),
             )
+            }
             Spacer(Modifier.height(24.dp))
         }
         PrimaryButton(
@@ -482,6 +495,23 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
 }
 
 @Composable
+private fun EditorSection(title: String, content: @Composable () -> Unit) {
+    val st = look()
+    if (st == AppStyle.BOLD) {
+        Spacer(Modifier.height(20.dp))
+        Rule()
+        EditorLabel(title)
+        content()
+    } else {
+        Spacer(Modifier.height(if (st == AppStyle.OUTLINED) 20.dp else 24.dp))
+        StyleCard(outer = false) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = pal().ink2, modifier = Modifier.padding(bottom = 10.dp))
+            content()
+        }
+    }
+}
+
+@Composable
 private fun EditorLabel(text: String) {
     Text(
         text,
@@ -501,6 +531,7 @@ private fun AvatarChoice(label: String, selected: Boolean, onClick: () -> Unit, 
         Modifier
             .width(cell)
             .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) p.accentSoft else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(role = Role.RadioButton, onClick = onClick)
             .semantics(mergeDescendants = true) { this.selected = selected; contentDescription = label }
             .padding(vertical = 6.dp),
@@ -511,11 +542,23 @@ private fun AvatarChoice(label: String, selected: Boolean, onClick: () -> Unit, 
                 .size(60.dp)
                 .then(if (selected) Modifier.border(2.dp, p.accent, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
-        ) { content() }
+        ) {
+            content()
+            if (selected) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(p.accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(AppIcons.Check, null, tint = p.onAccent, modifier = Modifier.size(14.dp)) }
+            }
+        }
         Spacer(Modifier.height(4.dp))
         Text(
             label, style = MaterialTheme.typography.labelMedium,
-            color = if (selected) p.accentText else p.ink3, maxLines = 1, softWrap = false,
+            color = if (selected) p.onSelected else p.ink3, maxLines = 1, softWrap = false,
         )
     }
 }

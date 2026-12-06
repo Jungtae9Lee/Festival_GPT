@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -84,8 +84,9 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
             .padding(horizontal = ScreenPad)
             .padding(bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.paper2)
+            .clip(RoundedCornerShape(Look.cardRadius(look())))
+            .background(if (look() == AppStyle.BOLD) p.paper2 else p.surface)
+            .then(if (look() == AppStyle.OUTLINED) Modifier.border(1.dp, p.rule, RoundedCornerShape(Look.cardRadius(look()))) else Modifier)
             .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {
         val fam = data.family
@@ -183,10 +184,8 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
     }
     invite?.let { InviteDialog(it) { invite = null } }
     message?.let { m ->
-        AlertDialog(
+        AppAlertDialog(
             onDismissRequest = { message = null },
-            containerColor = p.paper,
-            shape = RoundedCornerShape(16.dp),
             text = { Text(m, style = MaterialTheme.typography.bodyLarge, color = p.ink2) },
             confirmButton = { TextButton({ message = null }) { Text("확인", color = p.accentText) } },
         )
@@ -199,10 +198,8 @@ private fun StartFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Uni
     val p = pal()
     var name by rememberSaveable { mutableStateOf("우리 가족") }
     var me by rememberSaveable { mutableStateOf<String?>(null) }
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text("가족 공유 시작", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -243,10 +240,8 @@ private fun JoinFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Unit
     var code by rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val valid = InviteCode.normalize(code) != null
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text("초대 코드로 참여", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -290,10 +285,8 @@ private fun JoinFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Unit
 @Composable
 fun WhoAmIDialog(data: AppData, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
     val p = pal()
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -330,10 +323,8 @@ private fun InviteDialog(invite: Cloud.Invite, onDismiss: () -> Unit) {
         }
     }
     val leftMin = ((invite.expiresAt - now.longValue) / 60_000).coerceAtLeast(0)
-    AlertDialog(
+    AppAlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = p.paper,
-        shape = RoundedCornerShape(16.dp),
         title = { Text("가족 초대 코드", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -59,8 +59,23 @@ data class Palette(
     val accentSoft: Color,
     val accentSoft2: Color,
     val danger: Color,
-    /** 아바타 얼굴색 */
+    /** 아바타 얼굴색 · 스위치 손잡이 */
     val face: Color,
+    /** v0.7 스타일 토큰: 카드·대화상자 면 */
+    val surface: Color = paper,
+    /** 주 버튼 면 / 글자 */
+    val primary: Color = accent,
+    val onPrimary: Color = onAccent,
+    /** 선택 면 위 글자 */
+    val onSelected: Color = accentText,
+    /** 완료 글자·아이콘 / 면 */
+    val done: Color = accentText,
+    val doneFill: Color = accentSoft2,
+    /** 경고 글자 / 면 */
+    val warning: Color = danger,
+    val warningFill: Color = paper2,
+    /** 입력 경계 */
+    val outline: Color = line,
     val members: List<Color>,
     val membersBg: List<Color>,
     val membersInk: List<Color>,
@@ -139,10 +154,98 @@ val DarkPalette = Palette(
     membersInk = MembersDark.map { lerp(Color.White, it, 0.35f) },
 )
 
+/**
+ * 스타일 3종 색 토큰 (v0.7, 디자인 명세 'nyamnyam-style-spec' 표 그대로). 라이트·다크 각각.
+ * 기존 Palette 이름에 맞춰: paper=배경 bg, surface=카드 면, paper2=약한 면 fill, rule=구분선 line, line=컨트롤 테두리(outline),
+ * ink=text, ink3=muted, ink2=text와 muted 사이, accent=진행·강조, accentSoft=선택 면 selected.
+ */
+private class StyleTokens(
+    val bg: Long, val surface: Long, val fill: Long, val text: Long, val muted: Long, val line: Long, val outline: Long,
+    val primary: Long, val onPrimary: Long, val accent: Long, val selected: Long, val onSelected: Long,
+    val done: Long, val doneFill: Long, val warning: Long, val warningFill: Long,
+)
+
+private fun tokens(style: AppStyle, dark: Boolean): StyleTokens = when (style) {
+    AppStyle.ROUNDED -> if (!dark) StyleTokens(
+        0xFFF1F4F2, 0xFFFFFFFF, 0xFFE7EEE9, 0xFF18231D, 0xFF4F6056, 0xFFD9E3DC, 0xFF74867A,
+        0xFF17643F, 0xFFFFFFFF, 0xFF1C7149, 0xFFDDEFE3, 0xFF175539, 0xFF245D3C, 0xFFE4F1E8, 0xFF843714, 0xFFFFF0E4,
+    ) else StyleTokens(
+        0xFF151B18, 0xFF202923, 0xFF2B3930, 0xFFF0F5F1, 0xFFB4C4B9, 0xFF35423A, 0xFF829788,
+        0xFF9ADDB3, 0xFF12281B, 0xFF9ADDB3, 0xFF293E31, 0xFFB5EBC9, 0xFFBCE7C7, 0xFF2B3C30, 0xFFFFC096, 0xFF492C21,
+    )
+    AppStyle.OUTLINED -> if (!dark) StyleTokens(
+        0xFFF1F3F2, 0xFFFFFFFF, 0xFFE9EEEA, 0xFF18211B, 0xFF506057, 0xFFD7E1D9, 0xFF74867A,
+        0xFF205D43, 0xFFFFFFFF, 0xFF23694A, 0xFFDFEEE5, 0xFF20523C, 0xFF265D43, 0xFFE7F0EA, 0xFF843714, 0xFFFFF0E4,
+    ) else StyleTokens(
+        0xFF171C19, 0xFF222A25, 0xFF2C3830, 0xFFF0F4F0, 0xFFB4C2B8, 0xFF3A483F, 0xFF829788,
+        0xFF9DD1AF, 0xFF14291C, 0xFFA3DBB6, 0xFF304738, 0xFFC2E8CE, 0xFFBBE5CA, 0xFF2C4034, 0xFFFFC096, 0xFF492C21,
+    )
+    AppStyle.BOLD -> if (!dark) StyleTokens(
+        0xFFF5F6F1, 0xFFFCFDF8, 0xFFE9EDE2, 0xFF171C13, 0xFF515A49, 0xFFDDE2D4, 0xFF75816B,
+        0xFF1A2315, 0xFFD1F88C, 0xFF477118, 0xFFE4F1CE, 0xFF304C13, 0xFF325520, 0xFFE8F0E0, 0xFF843714, 0xFFFFF0E4,
+    ) else StyleTokens(
+        0xFF151814, 0xFF1D231A, 0xFF293127, 0xFFF3F6ED, 0xFFB8C1AF, 0xFF384431, 0xFF87977C,
+        0xFFB9E66E, 0xFF172212, 0xFFB9E66E, 0xFF344629, 0xFFD0F497, 0xFFC7E6B0, 0xFF2F4228, 0xFFFFC096, 0xFF492C21,
+    )
+}
+
+/** 스타일·밝기에 맞는 색. 가족 색 8가지는 스타일과 상관없이 같다(바탕 섞기만 표면색 기준). */
+fun paletteFor(style: AppStyle, dark: Boolean): Palette {
+    val t = tokens(style, dark)
+    val base = if (dark) DarkPalette else LightPalette
+    val surface = Color(t.surface)
+    val text = Color(t.text)
+    val muted = Color(t.muted)
+    return base.copy(
+        paper = Color(t.bg),
+        paper2 = Color(t.fill),
+        paper3 = lerp(Color(t.fill), Color(t.line), 0.6f),
+        rule = Color(t.line),
+        line = Color(t.outline),
+        ink = text,
+        ink2 = lerp(text, muted, 0.55f),
+        ink3 = muted,
+        ink4 = Color(t.outline),
+        accent = Color(t.accent),
+        onAccent = if (dark) Color(t.onPrimary) else Color.White,
+        accentText = Color(t.accent),
+        accentSoft = Color(t.selected),
+        accentSoft2 = Color(t.doneFill),
+        face = if (dark) base.face else surface,
+        membersBg = base.members.map { lerp(surface, it, if (dark) 0.42f else 0.4f) },
+        surface = surface,
+        primary = Color(t.primary),
+        onPrimary = Color(t.onPrimary),
+        onSelected = Color(t.onSelected),
+        done = Color(t.done),
+        doneFill = Color(t.doneFill),
+        warning = Color(t.warning),
+        warningFill = Color(t.warningFill),
+        outline = Color(t.outline),
+    )
+}
+
+/** 지금 화면 스타일 (v0.7) */
+val LocalAppStyle = staticCompositionLocalOf { AppStyle.ROUNDED }
+
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 
 /** 글자가 커진 상태(앱 글자 크기 × 휴대폰 글꼴 크기가 1.3배 이상). 글자 말고도 체크 버튼 같은 누르는 곳을 키울 때 쓴다. */
 val LocalBigText = staticCompositionLocalOf { false }
+
+/**
+ * 앱 글자 크기를 반영한 Density (v0.7). 대화상자·드롭다운 같은 새 창(Dialog/Popup)은 안쪽에서
+ * LocalDensity를 휴대폰 값으로 다시 깔기 때문에, 그 안에서 [AppWindowContent]로 이 값을 다시 씌운다.
+ * 글꼴(MaterialTheme.typography)·색(LocalPalette)은 새 창에도 그대로 이어진다.
+ */
+val LocalAppDensity = staticCompositionLocalOf<Density?> { null }
+
+/** Dialog/Popup 안쪽 내용을 감싼다: 앱 글자 크기 그대로 */
+@Composable
+fun AppWindowContent(content: @Composable () -> Unit) {
+    val d = LocalAppDensity.current
+    if (d == null) content() else CompositionLocalProvider(LocalDensity provides d, content = content)
+}
 
 val Pretendard = FontFamily(
     Font(R.font.pretendard_regular, FontWeight.Normal),
@@ -187,24 +290,31 @@ private fun style(font: AppFont, family: FontFamily, size: Int, line: Float, wei
     lineHeightStyle = if (font == AppFont.NANUM_GOTHIC || font == AppFont.JUA) LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None) else null,
 )
 
-/** 주아는 글자 자체가 굵어서 굵게를 덧그리지 않는다 */
-private fun appTypography(font: AppFont): Typography {
+/**
+ * 주아는 글자 자체가 굵어서 굵게를 덧그리지 않는다.
+ * v0.7 스타일별 글자 위계(명세): 제목 24·700(또렷한 목록 28), 본문 16, 보조 14, 또렷한 목록은 본문을 한 단계 굵게.
+ * 넣은 글꼴에 500·750·800 굵기가 없어 가장 가까운 굵기(Regular·SemiBold·Bold)로 쓴다.
+ */
+private fun appTypography(font: AppFont, look: AppStyle): Typography {
     val fam = font.family()
-    val bold = if (font == AppFont.JUA) FontWeight.Normal else FontWeight.Bold
-    val semi = if (font == AppFont.JUA) FontWeight.Normal else FontWeight.SemiBold
+    val jua = font == AppFont.JUA
+    val bold = if (jua) FontWeight.Normal else FontWeight.Bold
+    val semi = if (jua) FontWeight.Normal else FontWeight.SemiBold
     val reg = FontWeight.Normal
+    val body = if (look == AppStyle.BOLD && !jua) FontWeight.SemiBold else reg
+    val title = if (look == AppStyle.BOLD) 28 else 24
     return Typography(
-        displayLarge = style(font, fam, 40, 1.15f, bold, -0.03),
-        displayMedium = style(font, fam, 32, 1.2f, bold, -0.03),
+        displayLarge = style(font, fam, 44, 1.15f, bold, -0.03),
+        displayMedium = style(font, fam, 36, 1.2f, bold, -0.03),
         displaySmall = style(font, fam, 28, 1.2f, bold, -0.02),
-        headlineLarge = style(font, fam, 26, 1.3f, bold, -0.025),
+        headlineLarge = style(font, fam, title, 1.3f, bold, -0.025),
         headlineMedium = style(font, fam, 24, 1.3f, bold, -0.02),
         headlineSmall = style(font, fam, 22, 1.35f, bold, -0.02),
         titleLarge = style(font, fam, 19, 1.35f, bold, -0.02),
         titleMedium = style(font, fam, 17, 1.4f, semi),
         titleSmall = style(font, fam, 15, 1.4f, semi),
-        bodyLarge = style(font, fam, 17, 1.5f, reg),
-        bodyMedium = style(font, fam, 15, 1.5f, reg),
+        bodyLarge = style(font, fam, 16, 1.5f, body),
+        bodyMedium = style(font, fam, 14, 1.5f, reg),
         bodySmall = style(font, fam, 13, 1.45f, reg, 0.0),
         labelLarge = style(font, fam, 15, 1.3f, semi, -0.01),
         labelMedium = style(font, fam, 13, 1.3f, semi, 0.0),
@@ -212,18 +322,39 @@ private fun appTypography(font: AppFont): Typography {
     )
 }
 
-/** 글꼴마다 한 번만 만든다 */
-private val typographyCache = HashMap<AppFont, Typography>()
-fun typographyFor(font: AppFont): Typography = typographyCache.getOrPut(font) { appTypography(font) }
+/** 스타일별 핵심 숫자 크기(sp): 둥근 36 · 정돈된 32 · 또렷한 44 */
+fun keyNumberSize(look: AppStyle): Int = when (look) {
+    AppStyle.ROUNDED -> 36
+    AppStyle.OUTLINED -> 32
+    AppStyle.BOLD -> 44
+}
+
+/** 핵심 숫자 글자 모양: 지금 글꼴, 고정폭 숫자 */
+fun keyNumberStyle(font: AppFont, look: AppStyle): TextStyle =
+    style(font, font.family(), keyNumberSize(look), 1.1f, if (font == AppFont.JUA) FontWeight.Normal else FontWeight.Bold, -0.02)
+        .copy(fontFeatureSettings = "tnum")
+
+/** 글꼴·스타일마다 한 번만 만든다 */
+private val typographyCache = HashMap<Pair<AppFont, AppStyle>, Typography>()
+fun typographyFor(font: AppFont, look: AppStyle = AppStyle.ROUNDED): Typography =
+    typographyCache.getOrPut(font to look) { appTypography(font, look) }
+
+/** 지금 글꼴 (v0.7: 핵심 숫자 등 Typography 밖 글자에도 쓰려고) */
+val LocalAppFont = staticCompositionLocalOf { AppFont.PRETENDARD }
 
 @Composable
-fun FamilyMedsTheme(font: AppFont = AppFont.PRETENDARD, textSize: TextSize = TextSize.NORMAL, content: @Composable () -> Unit) {
+fun FamilyMedsTheme(
+    font: AppFont = AppFont.PRETENDARD,
+    textSize: TextSize = TextSize.NORMAL,
+    look: AppStyle = AppStyle.ROUNDED,
+    content: @Composable () -> Unit,
+) {
     val dark = isSystemInDarkTheme()
-    val p = if (dark) DarkPalette else LightPalette
+    val p = paletteFor(look, dark)
     val scheme = if (dark) {
         darkColorScheme(
             primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accentSoft, onPrimaryContainer = p.ink,
-            secondary = p.ink2, background = p.paper, onBackground = p.ink, surface = p.paper, onSurface = p.ink,
+            secondary = p.ink2, background = p.paper, onBackground = p.ink, surface = p.surface, onSurface = p.ink,
             surfaceVariant = p.paper2, onSurfaceVariant = p.ink2, surfaceContainer = p.paper2,
             surfaceContainerHigh = p.paper2, surfaceContainerHighest = p.paper3, surfaceContainerLow = p.paper,
             outline = p.line, outlineVariant = p.rule, error = p.danger,
@@ -231,7 +362,7 @@ fun FamilyMedsTheme(font: AppFont = AppFont.PRETENDARD, textSize: TextSize = Tex
     } else {
         lightColorScheme(
             primary = p.accent, onPrimary = p.onAccent, primaryContainer = p.accentSoft, onPrimaryContainer = p.ink,
-            secondary = p.ink2, background = p.paper, onBackground = p.ink, surface = p.paper, onSurface = p.ink,
+            secondary = p.ink2, background = p.paper, onBackground = p.ink, surface = p.surface, onSurface = p.ink,
             surfaceVariant = p.paper2, onSurfaceVariant = p.ink2, surfaceContainer = p.paper2,
             surfaceContainerHigh = p.paper2, surfaceContainerHighest = p.paper3, surfaceContainerLow = p.paper,
             outline = p.line, outlineVariant = p.rule, error = p.danger,
@@ -241,8 +372,11 @@ fun FamilyMedsTheme(font: AppFont = AppFont.PRETENDARD, textSize: TextSize = Tex
     val fontScale = TextSize.effectiveFontScale(density.fontScale, textSize)
     // '보통'이면 휴대폰 Density를 그대로 둔다(안드로이드 14의 비선형 글자 크기 변환 유지)
     val scaled = if (textSize == TextSize.NORMAL) density else Density(density.density, fontScale)
-    CompositionLocalProvider(LocalPalette provides p, LocalDensity provides scaled, LocalBigText provides (fontScale >= 1.3f)) {
-        MaterialTheme(colorScheme = scheme, typography = typographyFor(font)) {
+    CompositionLocalProvider(
+        LocalPalette provides p, LocalDensity provides scaled, LocalAppDensity provides scaled,
+        LocalBigText provides (fontScale >= 1.3f), LocalAppStyle provides look, LocalAppFont provides font,
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = typographyFor(font, look)) {
             // 색을 따로 주지 않은 글자·아이콘은 먹색 (다크 모드에서 검은 글자가 되지 않도록)
             CompositionLocalProvider(LocalContentColor provides p.ink, content = content)
         }

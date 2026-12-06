@@ -6,7 +6,7 @@ package com.festivalgpt.familymeds
  * 이 앱에서 직접 그린 평면 일러스트다(외부 그림 세트 아님, 앱과 같은 조건으로 배포).
  * 48×48 격자, 같은 얼굴 틀·눈·볼·입을 모든 사람 그림이 함께 쓰고, 칠은 [AvatarPaint]의 정해진 톤:
  * 피부 2톤(얼굴·귀목), 머리 3톤(검은 갈색·밤색·흰머리), 옷(가족 색), 흰 깃, 눈·입·볼.
- * 역할별 특징: 할머니 쪽진 머리와 비녀, 할아버지 흰머리·안경·콧수염, 엄마 긴 머리, 아빠 짧은 머리·넥타이,
+ * 역할별 특징: 할머니 쪽진 머리와 비녀, 할아버지 흰머리·안경·콧수염, 엄마 긴 머리, 아빠 옆가르마 머리·눈썹·넥타이(v0.7 다시 그림),
  * 딸 양갈래와 리본, 아들 짧은 머리와 줄무늬 티, 아기 큰 얼굴·머리 한 가닥·턱받이.
  * 바탕 동그라미(가족 색)는 그리는 쪽에서 깔고 동그라미 밖은 잘라 낸다.
  *
@@ -81,7 +81,7 @@ data class AvatarLayer(val d: String, val paint: AvatarPaint, val stroke: Float 
  */
 enum class AvatarPaint(val argb: Long) {
     SKIN(0xFFFFDCC2), SKIN_SHADE(0xFFF5BF9B),
-    HAIR(0xFF3D2B26), HAIR_BROWN(0xFF7A4E36), HAIR_GRAY(0xFFE4E6EA), HAIR_GRAY_SHADE(0xFFB9BEC6),
+    HAIR(0xFF3D2B26), HAIR_SHINE(0xFF57403A), HAIR_BROWN(0xFF7A4E36), HAIR_GRAY(0xFFE4E6EA), HAIR_GRAY_SHADE(0xFFB9BEC6),
     /** 가족 색 (그리는 쪽에서 바꿔 칠함) */
     CLOTH(0xFF888888),
     WHITE(0xFFFFFFFF), EYE(0xFF2E2320), MOUTH(0xFFC0503F), CHEEK(0xFFFFA8A0),
@@ -130,15 +130,19 @@ object AvatarArt {
         ) + features(21.5f)
 
         AvatarKind.DAD -> listOf(
+            // v0.7 다시 그림: 정장 깃·넥타이(매듭+날)
             f(ADULT_BODY, AvatarPaint.CLOTH),
-            f("M19.4 35.2L24 42.4L28.6 35.2Q24 36.6 19.4 35.2Z", AvatarPaint.WHITE),
+            f("M19.2 35.2L24 43L28.8 35.2Q24 36.6 19.2 35.2Z", AvatarPaint.WHITE),
             f(NECK, AvatarPaint.SKIN_SHADE),
-            f("M22.6 37.6h2.8l1 7.2-2.4 2.6-2.4-2.6Z", AvatarPaint.TIE),
+            f("M22.5 37.2h3l-0.6 2.1h-1.8Z", AvatarPaint.TIE),
+            f("M23.1 39.1h1.8l1.2 6.3-2.1 2.3-2.1-2.3Z", AvatarPaint.TIE),
         ) + head(21.5f, 8.8f) + listOf(
-            // 짧은 머리, 한쪽 가르마
-            f("M15.1 21.4C14.4 14.6 18.4 11.6 24.2 11.6C30 11.6 33.8 14.8 32.9 21.4C32.2 18.6 30.6 17 28.4 16.4C25.2 17.8 20 18 16.8 17.2C16 18.4 15.4 19.8 15.1 21.4Z", AvatarPaint.HAIR),
-            s("M19.4 18.2h2.8M25.8 18.2h2.8", AvatarPaint.HAIR, 1.2f),
-        ) + features(21.5f)
+            // 볼륨 있게 빗어 넘긴 옆가르마 머리 + 짧은 구레나룻
+            f("M15 22.6C14 15.8 17.6 10 24.2 9.9C30.8 9.8 34.2 14.6 33 22.4L31.9 22.2C31.9 20.2 31.6 18.8 31 18C28.2 17.4 23.8 17.2 20.6 14.9Q17.4 16.8 16.6 22.4Z", AvatarPaint.HAIR),
+            s("M23.6 12.4C26.2 12.9 28.6 13.9 30.4 15.4", AvatarPaint.HAIR_SHINE, 0.8f),
+            // 부드러운 눈썹
+            s("M18.9 19.9q1.5-0.9 3.1-0.4M26 19.5q1.6-0.5 3.1 0.4", AvatarPaint.HAIR, 1f),
+        ) + features(21.5f, cheek = 1.5f)
 
         AvatarKind.GRANDMA -> listOf(
             // 쪽진 머리(뒤통수 위 쪽) + 비녀

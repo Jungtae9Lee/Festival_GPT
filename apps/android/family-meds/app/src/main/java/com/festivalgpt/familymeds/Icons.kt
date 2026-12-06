@@ -24,6 +24,7 @@ object AppIcons {
     val Plus = line("plus", "M12 5v14M5 12h14")
     val ChevronLeft = line("left", "M15 5l-7 7 7 7")
     val ChevronRight = line("right", "M9 5l7 7-7 7")
+    val ChevronDown = line("down", "M5 9l7 7 7-7")
     val Back = line("back", "M19 12H5M11 6l-6 6 6 6")
     val Close = line("close", "M6 6l12 12M18 6L6 18")
     val Share = line(

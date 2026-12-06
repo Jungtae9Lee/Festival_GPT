@@ -59,14 +59,14 @@ object Cloud {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    /** 쓰기 실패를 바로 알리는 짧은 안내(Toast)용 */
-    private var appCtx: Context? = null
+    /** 쓰기 실패를 바로 알리는 짧은 안내. v0.7: 시스템 Toast 대신 앱 안 스낵바로 보여 준다(앱 글꼴·글자 크기·스타일 적용) */
+    private val _notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val notices: kotlinx.coroutines.flow.SharedFlow<String> = _notices
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Application.onCreate에서 한 번. */
     fun init(ctx: Context) {
-        appCtx = ctx.applicationContext
         try {
             val host = BuildConfig.FIREBASE_EMULATOR_HOST
             val existing = FirebaseApp.getApps(ctx)
@@ -388,7 +388,7 @@ object Cloud {
                     Log.w(TAG, "시간 수정 거절(규칙 v0.4 미게시?): ${op.id}", e)
                     val msg = "시간 수정을 저장하지 못했어요. Firestore 보안 규칙(v0.4)을 다시 게시해 주세요."
                     _error.value = msg
-                    appCtx?.let { android.widget.Toast.makeText(it, msg, android.widget.Toast.LENGTH_LONG).show() }
+                    _notices.tryEmit(msg)
                 } else {
                     Log.w(TAG, "쓰기 실패 $op", e)
                     _error.value = "변경 내용을 저장하지 못했어요"

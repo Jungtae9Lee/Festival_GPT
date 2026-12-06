@@ -72,6 +72,8 @@ data class Settings(
     val textSize: TextSize = TextSize.NORMAL,
     /** 글꼴 (v0.6, 이 휴대폰에만 저장) */
     val font: AppFont = AppFont.PRETENDARD,
+    /** 화면 스타일 (v0.7, 이 휴대폰에만 저장) */
+    val style: AppStyle = AppStyle.ROUNDED,
     val reminders: Boolean = true,
     /** 가족 공유 중일 때: 이 휴대폰에서는 '나'로 정한 사람 것만 알림. (기기마다 따로) */
     val remindMineOnly: Boolean = false,
@@ -264,7 +266,13 @@ enum class TextSize(val label: String, val scale: Float) {
     XLARGE("아주 크게", 1.3f),
     MAX("최대", 1.5f);
 
+    /** 설정 화면 슬라이더 위치 (v0.7): 작게 0 … 최대 4 */
+    val sliderValue: Float get() = ordinal.toFloat()
+
     companion object {
+        /** 슬라이더 위치 → 가장 가까운 단계 */
+        fun atSlider(v: Float): TextSize = entries[Math.round(v).coerceIn(0, entries.size - 1)]
+
         /** 휴대폰 설정 × 앱 설정이 너무 커져 화면이 무너지지 않게: 최대 2배(휴대폰 설정이 이미 그보다 크면 그대로) */
         const val MAX_COMBINED = 2f
 
@@ -286,5 +294,19 @@ enum class AppFont(val id: String, val label: String, val note: String) {
 
     companion object {
         fun parse(id: String?): AppFont = entries.firstOrNull { it.id == id } ?: PRETENDARD
+    }
+}
+
+/**
+ * 화면 스타일 3종 (v0.7, 엑시 위젯의 스타일 고르기 방식). [id]는 저장 값. 처음·예전 사용자는 [ROUNDED].
+ * 색·모서리·카드·탭·버튼 모양이 바뀌고, 글꼴·글자 크기·가족 색·얼굴 그림은 그대로다.
+ */
+enum class AppStyle(val id: String, val label: String, val note: String) {
+    ROUNDED("rounded", "기본 · 둥근 카드", "부드러운 흰 카드로 가족 복용 상태를 읽어요."),
+    OUTLINED("outlined", "정돈된 칸", "얇은 테두리로 사람과 약을 구분해요."),
+    BOLD("bold", "또렷한 목록", "큰 숫자와 구분선으로 남은 약을 빨리 찾아요.");
+
+    companion object {
+        fun parse(id: String?): AppStyle = entries.firstOrNull { it.id == id } ?: ROUNDED
     }
 }

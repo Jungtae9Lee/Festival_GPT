@@ -59,19 +59,46 @@ fun shareText(data: AppData, date: LocalDate): String = buildString {
     }
 }
 
+/** 한 줄에 안 들어가면 글자를 들어갈 만큼 줄인다(최소 60%) */
+private fun fitText(paint: Paint, text: String, maxWidth: Float) {
+    val wNow = paint.measureText(text)
+    if (wNow > maxWidth && wNow > 0f) paint.textSize = maxOf(paint.textSize * 0.6f, paint.textSize * maxWidth / wNow)
+}
+
+private class CardFaces(val regular: Typeface, val semi: Typeface, val bold: Typeface)
+
+/** 공유 카드용 글꼴: 화면과 같은 글꼴 파일. 굵기가 한 가지뿐인 고운돋움은 굵게를 덧그리고, 주아는 원래 굵어 그대로 */
+private fun cardTypefaces(ctx: Context, font: AppFont): CardFaces {
+    fun res(id: Int, fallback: Typeface) = ResourcesCompat.getFont(ctx, id) ?: fallback
+    return when (font) {
+        AppFont.SYSTEM -> CardFaces(Typeface.DEFAULT, Typeface.create(Typeface.DEFAULT, Typeface.BOLD), Typeface.DEFAULT_BOLD)
+        AppFont.PRETENDARD -> CardFaces(
+            res(R.font.pretendard_regular, Typeface.DEFAULT), res(R.font.pretendard_semibold, Typeface.DEFAULT_BOLD),
+            res(R.font.pretendard_bold, Typeface.DEFAULT_BOLD),
+        )
+        AppFont.NOTO_SANS_KR -> res(R.font.notosanskr_bold, Typeface.DEFAULT_BOLD).let { b -> CardFaces(res(R.font.notosanskr_regular, Typeface.DEFAULT), b, b) }
+        AppFont.NANUM_GOTHIC -> res(R.font.nanumgothic_bold, Typeface.DEFAULT_BOLD).let { b -> CardFaces(res(R.font.nanumgothic_regular, Typeface.DEFAULT), b, b) }
+        AppFont.GOWUN_DODUM -> res(R.font.gowundodum_regular, Typeface.DEFAULT).let { r -> Typeface.create(r, Typeface.BOLD).let { b -> CardFaces(r, b, b) } }
+        AppFont.JUA -> res(R.font.jua_regular, Typeface.DEFAULT).let { r -> CardFaces(r, r, r) }
+    }
+}
+
 /** '오늘 복용 현황' 이미지 카드. 화면 테마와 상관없이 밝은 종이 카드로 만든다. */
 fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
     val p = LightPalette
     val w = 1080
     val pad = 72f
-    val bold = ResourcesCompat.getFont(ctx, R.font.pretendard_bold) ?: Typeface.DEFAULT_BOLD
-    val semi = ResourcesCompat.getFont(ctx, R.font.pretendard_semibold) ?: Typeface.DEFAULT_BOLD
-    val regular = ResourcesCompat.getFont(ctx, R.font.pretendard_regular) ?: Typeface.DEFAULT
+    // v0.7: 설정의 글꼴·글자 크기를 카드에도 쓴다(카드 폭은 그대로, 글자와 줄 높이만 커짐)
+    val faces = cardTypefaces(ctx, data.settings.font)
+    val bold = faces.bold
+    val semi = faces.semi
+    val regular = faces.regular
+    val z = data.settings.textSize.scale
 
     val rows = data.members.map { it to Schedule.dosesOn(data, date, it.id) }
-    val memberBlock = 150f
-    val doseLine = 58f
-    val h = (pad + 170f + rows.sumOf { (_, d) -> (memberBlock + d.size * doseLine + 36f).toDouble() }.toFloat() + 120f).toInt()
+    val memberBlock = 150f * z
+    val doseLine = 58f * z
+    val h = (pad + 170f * z + rows.sumOf { (_, d) -> (memberBlock + d.size * doseLine + 36f).toDouble() }.toFloat() + 120f).toInt()
 
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
@@ -79,11 +106,12 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     // 제목
-    paint.typeface = semi; paint.textSize = 36f; paint.color = p.ink3.toArgb()
-    c.drawText(dateTitle(date), pad, pad + 36f, paint)
-    paint.typeface = bold; paint.textSize = 64f; paint.color = p.ink.toArgb()
-    c.drawText("오늘 우리 가족 복용 현황", pad, pad + 116f, paint)
-    var y = pad + 170f
+    paint.typeface = semi; paint.textSize = 36f * z; paint.color = p.ink3.toArgb()
+    c.drawText(dateTitle(date), pad, pad + 36f * z, paint)
+    paint.typeface = bold; paint.textSize = 64f * z; paint.color = p.ink.toArgb()
+    fitText(paint, "오늘 우리 가족 복용 현황", w - 2 * pad)
+    c.drawText("오늘 우리 가족 복용 현황", pad, pad + 116f * z, paint)
+    var y = pad + 170f * z
 
     rows.forEach { (m, doses) ->
         paint.color = p.rule.toArgb(); paint.strokeWidth = 2f
@@ -103,20 +131,23 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
             paint.textAlign = Paint.Align.LEFT
         }
 
-        paint.typeface = bold; paint.textSize = 46f; paint.color = p.ink.toArgb()
-        c.drawText(m.name, pad + 104f, cy + 16f, paint)
         val t = doses.count { it.taken }
         val status = when {
             doses.isEmpty() -> "오늘은 없음"
             t == doses.size -> "다 챙겼어요 $t/${doses.size}"
             else -> "$t/${doses.size}"
         }
-        paint.typeface = semi; paint.textSize = 38f
+        paint.typeface = semi; paint.textSize = 38f * z
+        val statusW = paint.measureText(status)
+        paint.typeface = bold; paint.textSize = 46f * z; paint.color = p.ink.toArgb()
+        fitText(paint, m.name, w - 2 * pad - 104f - statusW - 24f)
+        c.drawText(m.name, pad + 104f, cy + 16f * z, paint)
+        paint.typeface = semi; paint.textSize = 38f * z
         paint.color = (if (doses.isNotEmpty() && t == doses.size) p.accent else p.ink2).toArgb()
         paint.textAlign = Paint.Align.RIGHT
-        c.drawText(status, w - pad, cy + 14f, paint)
+        c.drawText(status, w - pad, cy + 14f * z, paint)
         paint.textAlign = Paint.Align.LEFT
-        y += 100f
+        y += memberBlock - 50f
         if (doses.isNotEmpty()) {
             paint.color = p.paper3.toArgb()
             c.drawRoundRect(RectF(pad, y, w - pad, y + 12f), 6f, 6f, paint)
@@ -128,32 +159,36 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
         doses.forEach { d ->
             y += doseLine
             val mx = pad + 18f
+            val my = y - 14f * z
             if (d.taken) {
                 paint.color = p.member(m.color).toArgb(); paint.style = Paint.Style.FILL
-                c.drawCircle(mx, y - 14f, 16f, paint)
+                c.drawCircle(mx, my, 16f, paint)
                 paint.color = p.paper.toArgb(); paint.style = Paint.Style.STROKE; paint.strokeWidth = 5f
                 paint.strokeCap = Paint.Cap.ROUND
                 val path = android.graphics.Path().apply {
-                    moveTo(mx - 7f, y - 14f); lineTo(mx - 2f, y - 8f); lineTo(mx + 8f, y - 20f)
+                    moveTo(mx - 7f, my); lineTo(mx - 2f, my + 6f); lineTo(mx + 8f, my - 6f)
                 }
                 c.drawPath(path, paint)
                 paint.style = Paint.Style.FILL
             } else {
                 paint.color = p.ink3.toArgb(); paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f
-                c.drawCircle(mx, y - 14f, 15f, paint)
+                c.drawCircle(mx, my, 15f, paint)
                 paint.style = Paint.Style.FILL
             }
-            paint.typeface = if (d.taken) semi else regular; paint.textSize = 38f
+            paint.typeface = regular; paint.textSize = 32f * z
+            val timeW = paint.measureText(d.time.label())
+            paint.typeface = if (d.taken) semi else regular; paint.textSize = 38f * z
             paint.color = (if (d.taken) p.ink else p.ink2).toArgb()
+            fitText(paint, d.med.name, w - 2 * pad - 56f - timeW - 24f)
             c.drawText(d.med.name, pad + 56f, y, paint)
-            paint.typeface = regular; paint.textSize = 32f; paint.color = p.ink3.toArgb()
+            paint.typeface = regular; paint.textSize = 32f * z; paint.color = p.ink3.toArgb()
             paint.textAlign = Paint.Align.RIGHT
             c.drawText(d.time.label(), w - pad, y, paint)
             paint.textAlign = Paint.Align.LEFT
         }
         y += 36f
     }
-    paint.typeface = regular; paint.textSize = 28f; paint.color = p.ink3.toArgb()
+    paint.typeface = regular; paint.textSize = 28f * z; paint.color = p.ink3.toArgb()
     c.drawText("냠냠꿀꺽", pad, h - pad + 20f, paint)
     return bmp
 }
@@ -182,12 +217,12 @@ fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
     val p = pal()
     val bmp = remember(data, date) { renderShareCard(ctx, data, date) }
     val text = remember(data, date) { shareText(data, date) }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) { AppWindowContent {
         Column(
             Modifier
                 .padding(16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(p.paper)
+                .clip(Look.dialogShape(look()))
+                .background(p.surface)
                 .padding(20.dp)
         ) {
             Text("오늘 현황 보내기", style = MaterialTheme.typography.titleLarge)
@@ -217,7 +252,7 @@ fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
                 TextAction("닫기", onDismiss)
             }
         }
-    }
+    } }
 }
 
 /** 공유 이미지에 가족 얼굴 그림을 그린다(화면의 [AvatarArtwork]와 같은 경로·같은 색). 동그라미 바탕은 부르는 쪽이 깐다. */
