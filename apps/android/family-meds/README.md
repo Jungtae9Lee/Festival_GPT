@@ -103,12 +103,21 @@ joinAttempts/{uid}           code, count, at   (초대 코드 시도 제한)
 cd apps/android/family-meds
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 단위 테스트 84개
-./gradlew connectedDebugAndroidTest   # 기기 화면 테스트(DoseRowTest, 에뮬레이터·기기 필요)
+./gradlew testDebugUnitTest      # 단위 테스트 119개
+./gradlew connectedDebugAndroidTest   # 기기 화면 테스트 4개(DoseRowTest, TimeEntryTest, 에뮬레이터·기기 필요)
 ./gradlew assembleDebug -PfirebaseEmulatorHost=10.0.2.2   # Firebase 에뮬레이터에 붙는 디버그 빌드(개발용)
 cd rules-test && npm install && npm test                  # 보안 규칙 테스트 21개 (Firebase 에뮬레이터, Java 21+)
 ./gradlew assembleRelease        # R8 축소 빌드 (서명 전)
 ```
+
+## v0.9 round4 — 디자인 리뷰 round3 지적(P1 1 · P2 1 · P3 2) 처리 (2026-12-06)
+
+지적별 처리 결과: **[docs/design-review-v0.9.md §7](docs/design-review-v0.9.md)**.
+
+- **'비교하고 다시 보내기'를 Firestore 트랜잭션으로**: 서버 읽기·비교·쓰기를 한 트랜잭션으로 묶어, 커밋 전에 가족이 같은 기록을 고치거나 취소하면 다시 읽고 다시 비교해 가족 기록을 둔다. '가족 서버가 받았어요'는 커밋이 끝난 뒤에만, 실패(오프라인·쓰기 거절·읽기 거절)면 거절 내역을 남기고 '보내지 못했어요'와 이유. 보안 규칙 변경 없음.
+- 가족 탭: 권한을 잃으면 주인 바꾸기·초대 코드 만들기를 숨기고 '새 초대 코드로 참여'만, 처음 받기 전엔 주인 선택을 숨기고 초대는 연결 필요 안내와 함께 꺼짐. 받은 기록에는 '마지막으로 받은 가족 기록' 표시.
+- 탭 머리 큰 제목이 잘리기 전에 흐려지고, 같은 얼굴 바로가기를 다시 눌러도 TalkBack 안내가 다시 나옴.
+- 확인: 단위 테스트 119개(`RetryTxTest` 8 추가), 기기 화면 테스트 4개, Firebase 에뮬레이터 스위트로 쓰기만 거절·커밋 중 가족 수정·커밋 중 앱 종료·오프라인 재시도. 스크린샷 `/tmp/family-meds-v09/round4/`.
 
 ## v0.9 round3 — 디자인 리뷰 round2 지적(P1 2 · P2 4 · P3 2) 처리 (2026-12-06)
 

@@ -317,8 +317,8 @@ object Cloud {
     }
 
     /** 다시 보내기 결과(화면에 대화상자로). null이면 보일 것 없음 */
-    private val _retryReport = MutableStateFlow<List<String>?>(null)
-    val retryReport: StateFlow<List<String>?> = _retryReport.asStateFlow()
+    private val _retryReport = MutableStateFlow<RetryReport?>(null)
+    val retryReport: StateFlow<RetryReport?> = _retryReport.asStateFlow()
     fun clearRetryReport() { _retryReport.value = null }
 
     private val _retrying = MutableStateFlow(false)
@@ -331,38 +331,79 @@ object Cloud {
         (e as? FirebaseFirestoreException)?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
 
     /**
-     * (round3) 거절된 쓰기를 그대로 다시 보내지 않는다. 지금 서버 값을 읽어 [SyncRepair.plan]으로 비교하고
-     * 바꾸기 전 값 그대로일 때만 다시 보낸다. 가족이 그사이 바꿨으면 가족 기록을 두고 결과를 알려 준다.
+     * (round4) '비교하고 다시 보내기': 거절 내역마다 Firestore 트랜잭션 하나로 서버 문서를 읽고 [SyncRepair.plan]으로 비교해,
+     * 바꾸기 전 값 그대로일 때만 같은 트랜잭션에서 쓴다. 읽은 뒤 커밋 전에 다른 기기가 문서를 바꾸면 Firestore가 커밋을 거절하고
+     * 처음부터 다시 읽으므로 옛 쓰기가 최신 기록을 덮지 않는다. 트랜잭션은 오프라인 대기열에 들어가지 않아
+     * 결과는 언제나 서버 커밋의 실제 성공/실패이고, 성공한 것만 목록에서 지운다.
      */
-    fun retryFailed(fid: String) {
+    fun retryFailed(ctx: Context, fid: String) {
         if (_retrying.value) return
         _retrying.value = true
+        val app = ctx.applicationContext
         scope.launch {
-            val lines = ArrayList<String>()
             try {
-                for (f in _failed.value.filter { it.fid == fid }) {
-                    val snap = try {
-                        withTimeout(10_000) { docRef(fid, f.op).get(Source.SERVER).await() }
-                    } catch (e: Exception) {
-                        if (isDenied(e)) {
-                            setFailed(_failed.value.map { if (it === f) it.copy(reason = SyncRepair.Reason.ACCESS_LOST) else it })
-                            lines += "${f.title} — 이 휴대폰이 가족 기록을 읽을 수 없어 보내지 못했어요. 새 초대 코드로 다시 참여해 주세요."
-                        } else {
-                            lines += "${f.title} — 가족 서버에 닿지 않아 비교하지 못했어요. 인터넷에 연결된 뒤 다시 눌러 주세요."
-                        }
-                        continue
-                    }
-                    val server = if (snap.exists()) snap.data.orEmpty() else null
-                    val plan = SyncRepair.plan(f, server)
-                    setFailed(_failed.value.filterNot { it === f })
-                    if (plan == SyncRepair.Plan.RETRY) send(fid, f.op, f.base, f.target)
-                    lines += SyncRepair.resultLine(f, plan)
-                }
+                val mine = _failed.value.filter { it.fid == fid }
+                val results = SyncRepair.retryAll(mine, txBackend(app, fid))
+                synchronized(this@Cloud) { setFailed(SyncRepair.applyResults(_failed.value, results)) }
+                if (results.isNotEmpty()) _retryReport.value = RetryReport(SyncRepair.reportTitle(results), results.map { it.line })
             } finally {
                 _retrying.value = false
-                if (lines.isNotEmpty()) _retryReport.value = lines
             }
         }
+    }
+
+    data class RetryReport(val title: String, val lines: List<String>)
+
+    private fun txBackend(app: Context, fid: String) = object : SyncRepair.RetryBackend {
+        override suspend fun transact(f: SyncRepair.Failure, decide: (Map<String, Any?>?) -> SyncRepair.Plan): SyncRepair.Plan {
+            val ref = docRef(fid, f.op)
+            val readOk = java.util.concurrent.atomic.AtomicBoolean(false)
+            val attempt = java.util.concurrent.atomic.AtomicInteger(0)
+            try {
+                return withTimeout(30_000) {
+                    db().runTransaction { tx ->
+                        val snap = tx.get(ref)
+                        readOk.set(true)
+                        if (attempt.getAndIncrement() == 0) debugPause(app)
+                        val plan = decide(if (snap.exists()) snap.data.orEmpty() else null)
+                        if (plan == SyncRepair.Plan.RETRY) when (val op = f.op) {
+                            is FamilySchema.Op.Put -> tx.set(ref, op.data)
+                            is FamilySchema.Op.Create -> tx.set(ref, op.data)
+                            is FamilySchema.Op.Delete -> tx.delete(ref)
+                            is FamilySchema.Op.Update -> tx.update(ref, op.fields)
+                            is FamilySchema.Op.UpdateFamily -> tx.update(ref, op.fields)
+                        }
+                        plan
+                    }.await()
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                throw SyncRepair.RetryError(SyncRepair.RetryFail.OFFLINE, e)
+            } catch (e: Exception) {
+                Log.w(TAG, "다시 보내기 트랜잭션 실패 ${f.key} (읽음=${readOk.get()})", e)
+                val code = (e as? FirebaseFirestoreException)?.code
+                    ?: ((e.cause as? FirebaseFirestoreException)?.code)
+                throw SyncRepair.RetryError(
+                    when (code) {
+                        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                            if (readOk.get()) SyncRepair.RetryFail.WRITE_DENIED else SyncRepair.RetryFail.READ_DENIED
+                        FirebaseFirestoreException.Code.UNAVAILABLE, FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> SyncRepair.RetryFail.OFFLINE
+                        else -> SyncRepair.RetryFail.OTHER
+                    },
+                    e,
+                )
+            }
+        }
+    }
+
+    /**
+     * 디버그 빌드 전용 시험 장치: `files/debug_tx_pause_ms`가 있으면 트랜잭션 첫 시도에서 읽은 뒤 그만큼 멈춘다.
+     * 에뮬레이터 스위트로 '비교 직후 다른 기기가 바꿈', '커밋 도중 앱 종료'를 재현하려고 둔다. 출시 빌드에서는 아무것도 안 한다.
+     */
+    private fun debugPause(app: Context) {
+        if (!BuildConfig.DEBUG) return
+        val ms = runCatching { File(app.filesDir, "debug_tx_pause_ms").readText().trim().toLong() }.getOrNull() ?: return
+        Log.i(TAG, "debug: 트랜잭션 읽은 뒤 ${ms}ms 멈춤")
+        Thread.sleep(ms.coerceIn(0, 30_000))
     }
 
     /** 이 휴대폰의 변경을 버리고 가족 기록(서버 값)대로 둔다. 화면은 이미 서버 값이다. */

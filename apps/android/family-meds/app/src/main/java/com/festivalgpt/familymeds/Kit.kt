@@ -497,10 +497,22 @@ fun TabPage(
     // (round3 P2-3) 큰 제목과 작은 제목은 한 자리에서 바꿔 낀다: 큰 제목이 헤더 밑으로 다 들어간 뒤에야
     // 헤더 면이 차고 작은 제목이 나온다(두 제목이 함께 보이는 순간이 없다).
     var titleH by remember { mutableIntStateOf(0) }
+    // (round4 P3-1) 큰 제목이 가려지기 시작하는 곳(도구 버튼이 없으면 상태 표시줄 칸, 있으면 헤더 아래 끝)에서
+    // 앞뒤 12dp 동안 투명해진다 — 글자 윗부분만 잘린 채 보이는 프레임을 없앤다. 다 투명해진 뒤에 작은 제목이 나온다.
+    val clipStart = with(density) { (if (hasActions || !showTitle) 0.dp else topPad).toPx() }
+    val fadeHalf = with(density) { 12.dp.toPx() }
+    val fadeStart = (clipStart - fadeHalf).coerceAtLeast(0f)
+    val fadeEnd = clipStart + fadeHalf
+    val titleAlpha by remember(state) {
+        derivedStateOf {
+            if (state.firstVisibleItemIndex > 0) 0f
+            else (1f - (state.firstVisibleItemScrollOffset - fadeStart) / (fadeEnd - fadeStart)).coerceIn(0f, 1f)
+        }
+    }
     val hidden by remember(state) {
         derivedStateOf {
             !showTitle || state.firstVisibleItemIndex > 0 ||
-                (titleH > 0 && state.firstVisibleItemScrollOffset >= titleH - overlap)
+                (titleH > 0 && state.firstVisibleItemScrollOffset >= minOf(titleH - overlap, fadeEnd.toInt()))
         }
     }
     val shown = remember { mutableFloatStateOf(if (hidden) 1f else 0f) }
@@ -515,7 +527,7 @@ fun TabPage(
             contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topPad),
         ) {
             if (showTitle) item(key = "__title") {
-                LargeTitle(title, sub, Modifier.onSizeChanged { titleH = it.height }, heading = !hidden)
+                LargeTitle(title, sub, Modifier.onSizeChanged { titleH = it.height }.graphicsLayer { alpha = titleAlpha }, heading = !hidden)
             }
             content()
         }

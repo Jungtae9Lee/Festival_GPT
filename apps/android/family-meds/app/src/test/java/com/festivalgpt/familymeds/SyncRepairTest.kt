@@ -104,7 +104,7 @@ class SyncRepairTest {
     @Test
     fun resultLinesSaySafeNextStep() {
         val f = failureOf(base.copy(intakes = mapOf(key to 100L)), base.copy(intakes = mapOf(key to 200L)))
-        assertTrue(SyncRepair.resultLine(f, Plan.RETRY).endsWith("다시 보냈어요."))
+        assertTrue(SyncRepair.resultLine(f, Plan.RETRY).endsWith("가족 서버가 받았어요."))
         assertTrue("가족 기록을 그대로 뒀어요" in SyncRepair.resultLine(f, Plan.CHANGED_BY_FAMILY))
         assertTrue("이미 가족 기록에 반영" in SyncRepair.resultLine(f, Plan.ALREADY_DONE))
     }

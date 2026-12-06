@@ -200,6 +200,27 @@ class DataSafetyTest {
     }
 
     @Test
+    fun shareControlsHideWhatCannotBeDone() {
+        fun c(st: Cloud.Status, loaded: Boolean = true, p: Cloud.Problem? = null) = SyncView.shareControls(SyncView.Facts(st, loaded, problem = p))
+        // (round4 P2) 권한 없음: 주인 바꾸기·초대 숨김(새 초대 코드로 참여만)
+        c(Cloud.Status.ERROR, p = Cloud.Problem.DENIED).let { assertFalse(it.showOwner); assertFalse(it.showInvite) }
+        assertFalse(SyncView.shareControls(SyncView.Facts(Cloud.Status.LIVE, true, failed = listOf(fail(SyncRepair.Reason.ACCESS_LOST)))).showInvite)
+        // 처음 받기 전: 주인 고르기 숨김, 초대는 꺼짐 + 이유
+        c(Cloud.Status.CONNECTING, loaded = false).let { assertFalse(it.showOwner); assertFalse(it.inviteEnabled); assertTrue("다 받은 뒤" in it.inviteHint!!) }
+        // 오프라인: 초대는 서버 연결이 필요
+        c(Cloud.Status.OFFLINE).let { assertTrue(it.showOwner); assertFalse(it.inviteEnabled); assertTrue("인터넷" in it.inviteHint!!) }
+        c(Cloud.Status.LIVE).let { assertTrue(it.showOwner && it.showInvite && it.inviteEnabled); assertNull(it.inviteHint) }
+    }
+
+    @Test
+    fun accessLostSaysRecordsBelowAreLastReceived() {
+        val l = line(SyncView.Facts(Cloud.Status.ERROR, loaded = true, problem = Cloud.Problem.DENIED, lastServerAt = at(11, 30)))!!
+        assertTrue(l.detail!!, "아래는 오늘 오전 11:30에 마지막으로 받은 가족 기록이에요." in l.detail!!)
+        // 받은 적 없으면 그 말을 하지 않음
+        assertFalse("마지막으로 받은" in line(SyncView.Facts(Cloud.Status.ERROR, loaded = false, problem = Cloud.Problem.DENIED))!!.detail!!)
+    }
+
+    @Test
     fun familyFooterFollowsConnection() {
         assertTrue("바로 반영" in SyncView.familyFooter(Cloud.Status.LIVE))
         assertTrue("인터넷에 연결되면 다른 가족 휴대폰에도 보여요" in SyncView.familyFooter(Cloud.Status.OFFLINE))

@@ -67,12 +67,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val cloudPending: StateFlow<Boolean> = Cloud.pending
     val cloudFailed: StateFlow<List<SyncRepair.Failure>> = Cloud.failed
     val cloudProblem: StateFlow<Cloud.Problem?> = Cloud.problem
-    val retryReport: StateFlow<List<String>?> = Cloud.retryReport
+    val retryReport: StateFlow<Cloud.RetryReport?> = Cloud.retryReport
     val retrying: StateFlow<Boolean> = Cloud.retrying
 
     /** (round3) 지금 가족 기록과 비교한 뒤 바꾸기 전 값 그대로인 것만 다시 보낸다 */
     fun retryFailed() {
-        viewModelScope.launch { Repo.current(ctx).family?.let { Cloud.retryFailed(it.familyId) } }
+        viewModelScope.launch { Repo.current(ctx).family?.let { Cloud.retryFailed(ctx, it.familyId) } }
     }
     fun dismissFailed() {
         viewModelScope.launch { Repo.current(ctx).family?.let { Cloud.dismissFailed(it.familyId) } }

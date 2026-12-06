@@ -98,10 +98,10 @@ fun SyncActionButtons(vm: AppViewModel, action: SyncView.Action, modifier: Modif
 @Composable
 fun RetryReportDialog(vm: AppViewModel) {
     val report by vm.retryReport.collectAsStateWithLifecycle()
-    val lines = report ?: return
+    val r = report ?: return
     AppDialog(
-        title = "가족 기록과 비교했어요",
-        body = lines.joinToString("\n\n"),
+        title = r.title,
+        body = r.lines.joinToString("\n\n"),
         confirm = "확인",
         onDismiss = { vm.clearRetryReport() },
         onConfirm = { vm.clearRetryReport() },
@@ -270,20 +270,30 @@ fun FamilyShareCard(
                 // 처음 받기 전에는 아래 불러오기 화면이 같은 내용을 크게 보인다
                 if (fam.loaded) SyncStatusLine(vm, data)
             }
+            val ctl = SyncView.shareControls(rememberSyncFacts(vm, data))
             val me = data.me
-            ListRow(
-                if (me != null) "이 휴대폰은 ${me.name}" else "이 휴대폰은 누구 것인가요?",
-                sub = if (me != null) "기록하면 '${me.name}${josaIGa(me.name)} 기록'으로 남아요" else "고르면 누가 기록했는지 가족에게 보여요",
-                leading = { if (me != null) Avatar(me, 40.dp) else IconBadge(AppIcons.People) },
-                trailing = { RowValue("바꾸기", color = p.accentText) },
-                onClick = onPickWho, onClickLabel = "이 휴대폰 주인 바꾸기", hPad = pad,
-            )
-            AppButton(
-                "초대 코드 만들기",
-                { vm.createInvite({ Snack.show(it) }) { onInvite(it) } },
-                Modifier.padding(horizontal = pad).padding(bottom = Space.l).fillMaxWidth(),
-                kind = BtnKind.WEAK, size = BtnSize.M, loading = busy, icon = AppIcons.Key,
-            )
+            if (ctl.showOwner) {
+                ListRow(
+                    if (me != null) "이 휴대폰은 ${me.name}" else "이 휴대폰은 누구 것인가요?",
+                    sub = if (me != null) "기록하면 '${me.name}${josaIGa(me.name)} 기록'으로 남아요" else "고르면 누가 기록했는지 가족에게 보여요",
+                    leading = { if (me != null) Avatar(me, 40.dp) else IconBadge(AppIcons.People) },
+                    trailing = { RowValue("바꾸기", color = p.accentText) },
+                    onClick = onPickWho, onClickLabel = "이 휴대폰 주인 바꾸기", hPad = pad,
+                )
+            }
+            if (ctl.showInvite) {
+                Column(Modifier.padding(horizontal = pad).padding(top = if (ctl.showOwner) 0.dp else Space.m, bottom = Space.l)) {
+                    AppButton(
+                        "초대 코드 만들기",
+                        { vm.createInvite({ Snack.show(it) }) { onInvite(it) } },
+                        Modifier.fillMaxWidth(),
+                        kind = BtnKind.WEAK, size = BtnSize.M, loading = busy, icon = AppIcons.Key, enabled = ctl.inviteEnabled,
+                    )
+                    ctl.inviteHint?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = p.ink3, modifier = Modifier.padding(top = Space.xs))
+                    }
+                }
+            } else Spacer(Modifier.height(Space.l))
         }
     }
 }

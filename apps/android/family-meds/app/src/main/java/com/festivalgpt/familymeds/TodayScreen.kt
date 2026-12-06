@@ -150,6 +150,9 @@ fun TodayScreen(
                         listState.animateScrollToItem(i, -(pageInfo.overlapPx + margin))
                         val m = data.members.firstOrNull { it.id == id } ?: return@launch
                         val left = byMember[m].orEmpty().count { it.takenAt == null }
+                        // (round4 P3-2) 같은 카드로 다시 이동해도 값이 바뀌어 다시 읽히도록 한 번 비운 뒤 채운다
+                        jumpNote = ""
+                        kotlinx.coroutines.delay(150)
                         jumpNote = "${m.name} 카드로 이동했어요. " + if (left == 0) "다 챙겼어요" else "남은 약 ${left}개"
                     }
                 }

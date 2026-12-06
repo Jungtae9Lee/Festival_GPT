@@ -102,11 +102,74 @@ object SyncRepair {
         }
     }
 
-    /** 다시 보내기 결과 한 줄 */
+    /** 다시 보내기 결과 한 줄 — 서버 커밋이 끝난 뒤에만 부른다 */
     fun resultLine(f: Failure, plan: Plan): String = when (plan) {
-        Plan.RETRY -> "${f.title} — 다시 보냈어요."
+        Plan.RETRY -> "${f.title} — 가족 서버가 받았어요."
         Plan.ALREADY_DONE -> "${f.title} — 이미 가족 기록에 반영돼 있어요."
         Plan.CHANGED_BY_FAMILY -> "${f.title} — 그사이 가족이 바꿔서 가족 기록을 그대로 뒀어요. 필요하면 지금 화면에서 다시 고쳐 주세요."
+    }
+
+    // ---------- (round4) 비교하고 다시 보내기: 트랜잭션 ----------
+
+    /** 다시 보내기가 실패한 단계 */
+    enum class RetryFail {
+        /** 인터넷·서버에 닿지 않음(트랜잭션은 오프라인 대기열에 넣지 않고 바로 실패한다) */
+        OFFLINE,
+        /** 서버 문서를 읽을 수도 없음 → 가족 권한 상실 */
+        READ_DENIED,
+        /** 읽고 비교까지 했지만 서버가 쓰기를 받지 않음(규칙) */
+        WRITE_DENIED,
+        OTHER,
+    }
+
+    class RetryError(val kind: RetryFail, cause: Throwable? = null) : Exception(kind.name, cause)
+
+    /**
+     * 서버 쪽: 한 트랜잭션 안에서 문서를 읽고 [decide]로 정한 뒤 RETRY면 같은 트랜잭션에서 쓴다.
+     * 커밋까지 끝나야 돌아온다. 그사이 다른 기기가 문서를 바꾸면 Firestore가 트랜잭션을 처음부터 다시 돌리므로
+     * [decide]는 여러 번 불릴 수 있다(마지막 판단이 커밋된 판단). 실패는 [RetryError].
+     */
+    interface RetryBackend {
+        suspend fun transact(f: Failure, decide: (server: Map<String, Any?>?) -> Plan): Plan
+    }
+
+    data class RetryResult(val failure: Failure, val line: String, val done: Boolean, val reason: Reason = failure.reason)
+
+    /** 실패 때 한 줄: 무엇이 안 됐고 다음에 무엇을 하면 되는지. 항목은 남는다. */
+    fun failLine(f: Failure, kind: RetryFail): String = when (kind) {
+        RetryFail.OFFLINE -> "${f.title} — 보내지 못했어요. 가족 서버에 닿지 않았어요. 인터넷에 연결된 뒤 다시 눌러 주세요."
+        RetryFail.READ_DENIED -> "${f.title} — 보내지 못했어요. 이 휴대폰이 가족 기록을 읽을 수 없어요. 새 초대 코드로 다시 참여해 주세요."
+        RetryFail.WRITE_DENIED -> "${f.title} — 보내지 못했어요. 가족 서버가 이번에도 받지 않았어요. 가족 기록은 그대로예요."
+        RetryFail.OTHER -> "${f.title} — 보내지 못했어요. 잠시 뒤 다시 눌러 주세요."
+    }
+
+    /**
+     * 거절 내역을 하나씩 트랜잭션으로 비교·전송한다. 성공 문구는 커밋이 끝난 것만, 실패한 것은 [RetryResult.done]=false로
+     * 남긴다(파일에서 지우지 않음). 커밋 도중 앱이 꺼져도 항목은 남고, 다음 비교에서 서버에 이미 있으면 '이미 반영'으로 정리된다.
+     */
+    suspend fun retryAll(list: List<Failure>, backend: RetryBackend): List<RetryResult> = list.map { f ->
+        try {
+            val plan = backend.transact(f) { server -> plan(f, server) }
+            RetryResult(f, resultLine(f, plan), done = true)
+        } catch (e: RetryError) {
+            RetryResult(f, failLine(f, e.kind), done = false, reason = if (e.kind == RetryFail.READ_DENIED) Reason.ACCESS_LOST else f.reason)
+        }
+    }
+
+    /** 결과 대화상자 제목 */
+    fun reportTitle(results: List<RetryResult>): String = when {
+        results.all { it.done } -> "가족 기록과 비교했어요"
+        results.none { it.done } -> "보내지 못했어요"
+        else -> "일부만 보냈어요"
+    }
+
+    /** 결과를 지금 목록에 반영: 끝난 것은 빼고(그사이 같은 문서가 또 거절됐으면 그것은 남김), 실패한 것은 이유만 갱신 */
+    fun applyResults(current: List<Failure>, results: List<RetryResult>): List<Failure> {
+        val byKey = results.associateBy { Triple(it.failure.fid, it.failure.key, it.failure.at) }
+        return current.mapNotNull { c ->
+            val r = byKey[Triple(c.fid, c.key, c.at)] ?: return@mapNotNull c
+            if (r.done) null else c.copy(reason = r.reason)
+        }
     }
 
     // ---------- 무엇에 대한 변경인지 ----------

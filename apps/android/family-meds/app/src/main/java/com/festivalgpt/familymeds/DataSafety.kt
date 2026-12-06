@@ -190,10 +190,15 @@ object SyncView {
         // 권한을 잃음: 받기도 보내기도 안 된다. 이 휴대폰의 변경은 여기에만 남아 있다.
         if (waitOf(f) == Wait.DENIED) {
             val lost = f.failed
+            // (round4) 아래 보이는 것은 지금 가족 기록이 아니라 마지막으로 받은 것
+            val last = if (f.loaded) lastReceived(f.lastServerAt, now, zone) else null
             return Line(
                 "이 휴대폰이 가족 기록에 들어갈 수 없어요",
-                if (lost.isEmpty()) "가족에서 빠졌거나 초대가 끝났을 수 있어요. 가족에게 새 초대 코드를 받아 다시 참여해 주세요."
-                else "변경 ${lost.size}건(${what(lost)})이 가족 기록에 들어가지 않았어요. 이 휴대폰이 따로 기억해 두었다가, 새 초대 코드로 다시 참여하면 가족 기록과 비교해 보낼 수 있어요.",
+                listOfNotNull(
+                    if (lost.isEmpty()) "가족에서 빠졌거나 초대가 끝났을 수 있어요. 가족에게 새 초대 코드를 받아 다시 참여해 주세요."
+                    else "변경 ${lost.size}건(${what(lost)})이 가족 기록에 들어가지 않았어요. 이 휴대폰이 따로 기억해 두었다가, 새 초대 코드로 다시 참여하면 가족 기록과 비교해 보낼 수 있어요.",
+                    last,
+                ).joinToString(" "),
                 Tone.DANGER, Action.REJOIN,
             )
         }
@@ -225,6 +230,25 @@ object SyncView {
                 else Line("가족과 실시간으로 함께 보고 있어요", null, Tone.OK)
             Cloud.Status.LOCAL -> null
         }
+    }
+
+    /** (round4) 권한을 잃었을 때 아래 기록이 언제 받은 것인지 */
+    fun lastReceived(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        if (at <= 0L) "아래는 이 휴대폰이 마지막으로 받은 가족 기록이에요."
+        else "아래는 ${LocalBackups.whenLabel(at, Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), zone)}에 마지막으로 받은 가족 기록이에요."
+
+    /** (round4 P2) 가족 공유 카드의 '이 휴대폰 주인'·'초대 코드 만들기'를 상태에 맞게 */
+    data class ShareControls(val showOwner: Boolean, val showInvite: Boolean, val inviteEnabled: Boolean, val inviteHint: String?)
+
+    fun shareControls(f: Facts): ShareControls = when {
+        // 권한 없음: 할 수 없는 동작은 숨기고 '새 초대 코드로 참여'만(상태 줄·불러오기 화면에 있음)
+        waitOf(f) == Wait.DENIED -> ShareControls(false, false, false, null)
+        // 처음 받기 전: 고를 가족 목록이 없다
+        !f.loaded -> ShareControls(false, true, false, "가족 기록을 다 받은 뒤 초대 코드를 만들 수 있어요.")
+        f.status == Cloud.Status.LIVE -> ShareControls(true, true, true, null)
+        f.status == Cloud.Status.OFFLINE -> ShareControls(true, true, false, "초대 코드는 인터넷에 연결돼 있을 때 만들 수 있어요.")
+        f.status == Cloud.Status.ERROR -> ShareControls(true, true, false, "가족 서버에 다시 연결된 뒤 초대 코드를 만들 수 있어요.")
+        else -> ShareControls(true, true, false, "가족과 연결되면 초대 코드를 만들 수 있어요.")
     }
 
     /** (round3 P3-1) 가족 탭 아래 한 줄: 연결 상태와 맞게 */
