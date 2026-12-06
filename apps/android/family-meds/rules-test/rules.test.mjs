@@ -1,4 +1,4 @@
-// 우리집 약챙김 Firestore 보안 규칙 테스트. 실제 키 없이 Firebase 에뮬레이터에서 돈다.
+// 냠냠꿀꺽 Firestore 보안 규칙 테스트. 실제 키 없이 Firebase 에뮬레이터에서 돈다.
 //   cd apps/android/family-meds/rules-test && npm install && npm test
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';

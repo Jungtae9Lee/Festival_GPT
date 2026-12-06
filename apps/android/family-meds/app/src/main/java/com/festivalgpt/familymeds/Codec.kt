@@ -35,7 +35,10 @@ object Codec {
             })
         }
         o.put("settings", JSONObject().apply {
-            put("bigText", d.settings.bigText)
+            put("textSize", d.settings.textSize.name)
+            put("font", d.settings.font.id)
+            // v0.5 이하로 되돌려 설치해도 큰 글씨가 이어지게
+            put("bigText", d.settings.textSize.scale >= TextSize.XLARGE.scale)
             put("reminders", d.settings.reminders)
             put("mineOnly", d.settings.remindMineOnly)
             put("slots", JSONObject().apply { d.settings.slotMinutes.forEach { (s, v) -> put(s.name, v) } })
@@ -72,7 +75,9 @@ object Codec {
         }
         val settings = Settings(
             slotMinutes = slots,
-            bigText = s?.optBoolean("bigText", false) ?: false,
+            textSize = TextSize.parse(s?.optString("textSize"))
+                ?: if (s?.optBoolean("bigText", false) == true) TextSize.XLARGE else TextSize.NORMAL,
+            font = AppFont.parse(s?.optString("font")),
             reminders = s?.optBoolean("reminders", true) ?: true,
             remindMineOnly = s?.optBoolean("mineOnly", false) ?: false,
         )

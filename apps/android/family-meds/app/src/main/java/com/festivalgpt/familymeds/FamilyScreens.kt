@@ -111,8 +111,8 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            if (data.family != null) "가족 공유 중이라 여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요."
-            else "한 휴대폰에서 가족 모두의 약을 함께 관리해요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요.",
+            if (data.family != null) "가족 공유 중이라 여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요. 부모님이 직접 쓰신다면 설정에서 글자 크기를 키워 보세요."
+            else "한 휴대폰에서 가족 모두의 약을 함께 관리해요. 부모님이 직접 쓰신다면 설정에서 글자 크기를 키워 보세요.",
             style = MaterialTheme.typography.bodySmall, color = p.ink3,
             modifier = Modifier.padding(horizontal = ScreenPad),
         )
@@ -246,7 +246,8 @@ fun MemberEditor(
             }
 
             EditorLabel("색")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // 8가지: 한 줄에 다 안 들어가면 다음 줄로
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 p.members.forEachIndexed { i, c ->
                     val sel = color == i
                     Box(
@@ -254,21 +255,28 @@ fun MemberEditor(
                             .size(52.dp)
                             .clip(CircleShape)
                             .clickable(role = Role.RadioButton) { color = i }
-                            .semantics { contentDescription = "색 ${i + 1}"; selected = sel },
+                            .semantics { contentDescription = MemberColorNames.getOrElse(i) { "색 ${i + 1}" }; selected = sel },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             Modifier
-                                .size(if (sel) 44.dp else 40.dp)
+                                .size(if (sel) 46.dp else 40.dp)
+                                .then(if (sel) Modifier.border(3.dp, p.ink, CircleShape) else Modifier)
+                                .padding(if (sel) 4.dp else 0.dp)
                                 .clip(CircleShape)
                                 .background(c),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (sel) Icon(AppIcons.Check, null, tint = p.face, modifier = Modifier.size(22.dp))
+                            if (sel) Icon(AppIcons.Check, null, tint = p.onMember(i), modifier = Modifier.size(20.dp))
                         }
                     }
                 }
             }
+            Text(
+                MemberColorNames.getOrElse(color) { "" },
+                style = MaterialTheme.typography.labelMedium, color = p.ink3,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+            )
             Spacer(Modifier.height(24.dp))
         }
         PrimaryButton(

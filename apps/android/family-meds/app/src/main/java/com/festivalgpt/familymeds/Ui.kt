@@ -77,38 +77,30 @@ fun View.confirmHaptic() {
 }
 
 /** 그림 경로는 한 번만 해석해 둔다 (그리기 전용, 바꾸지 않음) */
-private val avatarPaths = HashMap<AvatarKind, List<Pair<Path, AvatarPaint>>>()
+private val avatarPaths = HashMap<AvatarKind, List<Pair<Path, AvatarLayer>>>()
 
 private fun pathsOf(k: AvatarKind) = avatarPaths.getOrPut(k) {
-    k.layers.map { PathParser().parsePathString(it.d).toPath() to it.paint }
+    k.layers.map { PathParser().parsePathString(it.d).toPath() to it }
 }
 
-/** 가족 얼굴 그림만 (바탕 없이). [AvatarSet.kt]의 벡터를 가족 색·얼굴색 두 가지로 칠한다. */
+/** 가족 얼굴 그림만 (바탕 없이). [AvatarSet.kt]의 벡터를 정해진 톤으로 칠하고, 옷만 [cloth](가족 색)로 칠한다. */
 @Composable
-fun AvatarArtwork(kind: AvatarKind, main: Color, modifier: Modifier = Modifier) {
-    val face = pal().face
+fun AvatarArtwork(kind: AvatarKind, cloth: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val k = size.minDimension / AvatarArt.VIEWPORT
         val dx = (size.width - AvatarArt.VIEWPORT * k) / 2f
         val dy = (size.height - AvatarArt.VIEWPORT * k) / 2f
-        val stroke = Stroke(AvatarArt.STROKE, cap = StrokeCap.Round, join = StrokeJoin.Round)
         withTransform({ translate(dx, dy); scale(k, k, Offset.Zero) }) {
-            pathsOf(kind).forEach { (path, paint) ->
-                when (paint) {
-                    AvatarPaint.MAIN -> drawPath(path, main)
-                    AvatarPaint.FACE_OUTLINED -> {
-                        drawPath(path, face)
-                        drawPath(path, main, style = stroke)
-                    }
-                    AvatarPaint.LINE -> drawPath(path, main, style = stroke)
-                    AvatarPaint.FACE_LINE -> drawPath(path, face, style = stroke)
-                }
+            pathsOf(kind).forEach { (path, layer) ->
+                val c = if (layer.paint == AvatarPaint.CLOTH) cloth else Color(layer.paint.argb)
+                if (layer.stroke > 0f) drawPath(path, c, style = Stroke(layer.stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                else drawPath(path, c)
             }
         }
     }
 }
 
-/** 가족 얼굴: 옅은 가족 색 동그라미 안에 그림(엄마·아빠…) 또는 이름 첫 글자 */
+/** 가족 얼굴: 가족 색 동그라미 안에 그림(엄마·아빠…) 또는 이름 첫 글자 */
 @Composable
 fun Avatar(member: Member, size: Dp = 40.dp, modifier: Modifier = Modifier) {
     val p = pal()
@@ -117,7 +109,7 @@ fun Avatar(member: Member, size: Dp = 40.dp, modifier: Modifier = Modifier) {
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(p.memberSoft(member.color)),
+            .background(p.memberBg(member.color)),
         contentAlignment = Alignment.Center,
     ) {
         if (kind != null) {
@@ -125,7 +117,7 @@ fun Avatar(member: Member, size: Dp = 40.dp, modifier: Modifier = Modifier) {
         } else {
             Text(
                 member.name.take(1).ifBlank { "?" },
-                color = p.member(member.color),
+                color = p.memberInk(member.color),
                 fontSize = with(LocalDensity.current) { (size * 0.42f).toSp() },
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

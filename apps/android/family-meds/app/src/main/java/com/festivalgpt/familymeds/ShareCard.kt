@@ -41,7 +41,7 @@ import java.time.LocalDate
 
 /** 카카오톡 등으로 보낼 '오늘 복용 현황' — 글 버전 */
 fun shareText(data: AppData, date: LocalDate): String = buildString {
-    append("[우리집 약챙김] ").append(dateTitle(date)).append('\n')
+    append("[냠냠꿀꺽] ").append(dateTitle(date)).append('\n')
     data.members.forEach { m ->
         val doses = Schedule.dosesOn(data, date, m.id)
         if (doses.isEmpty()) {
@@ -91,14 +91,14 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
         y += 36f
         val cx = pad + 40f
         val cy = y + 40f
-        paint.color = p.memberSoft(m.color).toArgb()
+        paint.color = p.memberBg(m.color).toArgb()
         c.drawCircle(cx, cy, 40f, paint)
         val kind = AvatarKind.of(m.icon)
         if (kind != null) {
-            drawAvatarArt(c, kind, cx, cy, 40f, p.member(m.color).toArgb(), p.face.toArgb())
+            drawAvatarArt(c, kind, cx, cy, 40f, p.member(m.color).toArgb())
         } else {
             paint.typeface = bold; paint.textSize = 36f
-            paint.color = p.member(m.color).toArgb(); paint.textAlign = Paint.Align.CENTER
+            paint.color = p.memberInk(m.color).toArgb(); paint.textAlign = Paint.Align.CENTER
             c.drawText(m.name.take(1), cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
             paint.textAlign = Paint.Align.LEFT
         }
@@ -154,7 +154,7 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
         y += 36f
     }
     paint.typeface = regular; paint.textSize = 28f; paint.color = p.ink3.toArgb()
-    c.drawText("우리집 약챙김", pad, h - pad + 20f, paint)
+    c.drawText("냠냠꿀꺽", pad, h - pad + 20f, paint)
     return bmp
 }
 
@@ -220,13 +220,12 @@ fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
     }
 }
 
-/** 공유 이미지에 가족 얼굴 그림을 그린다(화면의 [AvatarArtwork]와 같은 경로·같은 두 색). 동그라미 바탕은 부르는 쪽이 깐다. */
-internal fun drawAvatarArt(c: Canvas, kind: AvatarKind, cx: Float, cy: Float, radius: Float, main: Int, face: Int) {
+/** 공유 이미지에 가족 얼굴 그림을 그린다(화면의 [AvatarArtwork]와 같은 경로·같은 색). 동그라미 바탕은 부르는 쪽이 깐다. */
+internal fun drawAvatarArt(c: Canvas, kind: AvatarKind, cx: Float, cy: Float, radius: Float, cloth: Int) {
     val k = radius * 2f / AvatarArt.VIEWPORT
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; strokeWidth = AvatarArt.STROKE
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
     val save = c.save()
     // 바탕 동그라미 밖으로 나가는 몸통은 잘라 낸다
@@ -236,14 +235,11 @@ internal fun drawAvatarArt(c: Canvas, kind: AvatarKind, cx: Float, cy: Float, ra
     c.scale(k, k)
     kind.layers.forEach { layer ->
         val path = PathParser.createPathFromPathData(layer.d)
-        when (layer.paint) {
-            AvatarPaint.MAIN -> { fill.color = main; c.drawPath(path, fill) }
-            AvatarPaint.FACE_OUTLINED -> {
-                fill.color = face; c.drawPath(path, fill)
-                stroke.color = main; c.drawPath(path, stroke)
-            }
-            AvatarPaint.LINE -> { stroke.color = main; c.drawPath(path, stroke) }
-            AvatarPaint.FACE_LINE -> { stroke.color = face; c.drawPath(path, stroke) }
+        val color = if (layer.paint == AvatarPaint.CLOTH) cloth else layer.paint.argb.toInt()
+        if (layer.stroke > 0f) {
+            stroke.color = color; stroke.strokeWidth = layer.stroke; c.drawPath(path, stroke)
+        } else {
+            fill.color = color; c.drawPath(path, fill)
         }
     }
     c.restoreToCount(save)

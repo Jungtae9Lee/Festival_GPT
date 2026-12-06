@@ -50,10 +50,32 @@ class AvatarTest {
         AvatarKind.entries.forEach { k ->
             assertTrue(k.name, k.layers.isNotEmpty())
             k.layers.forEach { l ->
-                // 절대 좌표 숫자가 격자(0..48) 안인지 대충 확인
+                // 절대 좌표 숫자가 격자(0..48) 근처인지 대충 확인 (몸통은 동그라미 아래로 조금 나가 잘림)
                 val nums = Regex("-?\\d+(\\.\\d+)?").findAll(l.d).map { it.value.toFloat() }
-                assertTrue("${k.name}: ${l.d}", nums.all { it in -48f..48f })
+                assertTrue("${k.name}: ${l.d}", nums.all { it in -50f..50f })
             }
         }
+    }
+
+    /** 그림을 SVG로 뽑아 둔다(build/avatar-preview.svg) — 눈으로 확인용. 경로가 모두 해석되는지도 겸해 확인 */
+    @Test fun dumpPreviewSvg() {
+        val bgs = listOf("#FFD2A8", "#FFE89A", "#B9CEF5", "#F5C0DC")
+        val sb = StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='${AvatarKind.entries.size * 104}' height='${bgs.size * 104}'>")
+        bgs.forEachIndexed { row, bg ->
+            val cloth = listOf("#F2711C", "#F5B400", "#2F6BDB", "#D9488E")[row]
+            AvatarKind.entries.forEachIndexed { i, k ->
+                sb.append("<g transform='translate(${i * 104 + 4},${row * 104 + 4}) scale(2)'><clipPath id='c$row$i'><circle cx='24' cy='24' r='24'/></clipPath>")
+                sb.append("<g clip-path='url(#c$row$i)'><circle cx='24' cy='24' r='24' fill='$bg'/>")
+                k.layers.forEach { l ->
+                    val c = if (l.paint == AvatarPaint.CLOTH) cloth else "#" + (l.paint.argb and 0xFFFFFF).toString(16).padStart(6, '0')
+                    if (l.stroke > 0f) sb.append("<path d='${l.d}' fill='none' stroke='$c' stroke-width='${l.stroke}' stroke-linecap='round' stroke-linejoin='round'/>")
+                    else sb.append("<path d='${l.d}' fill='$c'/>")
+                }
+                sb.append("</g></g>")
+            }
+        }
+        sb.append("</svg>")
+        java.io.File("build").mkdirs()
+        java.io.File("build/avatar-preview.svg").writeText(sb.toString())
     }
 }

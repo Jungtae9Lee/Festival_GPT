@@ -107,10 +107,16 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
                     style = MaterialTheme.typography.bodyMedium, color = p.ink2,
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PrimaryButton("가족 공유 시작", { dialog = "start" }, Modifier.weight(1f), enabled = !busy && data.members.isNotEmpty())
-                    Spacer(Modifier.width(8.dp))
-                    TextAction("코드로 참여", { dialog = "join" }, color = p.accentText)
+                if (LocalBigText.current) {
+                    // 글자가 크면 한 줄에 둘이 안 들어가 '시작'이 줄바꿈된다 → 위아래로
+                    PrimaryButton("가족 공유 시작", { dialog = "start" }, Modifier.fillMaxWidth(), enabled = !busy && data.members.isNotEmpty())
+                    TextAction("코드로 참여", { dialog = "join" }, Modifier.fillMaxWidth(), color = p.accentText)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PrimaryButton("가족 공유 시작", { dialog = "start" }, Modifier.weight(1f), enabled = !busy && data.members.isNotEmpty())
+                        Spacer(Modifier.width(8.dp))
+                        TextAction("코드로 참여", { dialog = "join" }, color = p.accentText)
+                    }
                 }
                 if (data.members.isEmpty()) {
                     Spacer(Modifier.height(6.dp))
@@ -343,7 +349,7 @@ private fun InviteDialog(invite: Cloud.Invite, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "가족 휴대폰에서 '우리집 약챙김 → 가족 → 코드로 참여'를 누르고 이 코드를 넣으면 돼요. " +
+                    "가족 휴대폰에서 '냠냠꿀꺽 → 가족 → 코드로 참여'를 누르고 이 코드를 넣으면 돼요. " +
                         "코드는 믿을 수 있는 가족에게만 보내 주세요.",
                     style = MaterialTheme.typography.bodyMedium, color = p.ink3,
                 )
@@ -355,7 +361,7 @@ private fun InviteDialog(invite: Cloud.Invite, onDismiss: () -> Unit) {
 }
 
 private fun shareInvite(ctx: Context, invite: Cloud.Invite) {
-    val text = "[우리집 약챙김] 가족 초대 코드: ${InviteCode.pretty(invite.code)}\n" +
+    val text = "[냠냠꿀꺽] 가족 초대 코드: ${InviteCode.pretty(invite.code)}\n" +
         "앱 → 가족 → '코드로 참여'에 넣어 주세요. (${InviteCode.TTL_MINUTES}분 안에)"
     val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
     runCatching { ctx.startActivity(Intent.createChooser(i, "초대 코드 보내기")) }

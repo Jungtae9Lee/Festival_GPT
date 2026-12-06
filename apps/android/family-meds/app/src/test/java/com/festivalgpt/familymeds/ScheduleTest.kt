@@ -135,11 +135,37 @@ class ScheduleTest {
     @Test
     fun codecRoundTrip() {
         val d = takeAll(base(), sat).copy(
-            settings = Settings(slotMinutes = mapOf(Slot.EVENING to 19 * 60), bigText = true, reminders = false),
+            settings = Settings(slotMinutes = mapOf(Slot.EVENING to 19 * 60), textSize = TextSize.MAX, font = AppFont.JUA, reminders = false),
         ).let { it.copy(meds = it.meds + Med("e", "s", "끝난 약", amount = "1포", memo = "식후", endDay = 99L)) }
         val back = Codec.decode(Codec.encode(d))
         assertEquals(d, back)
         assertEquals(AppData(), Codec.decode(""))
+    }
+
+    /** v0.5의 '큰 글씨 모드'는 '아주 크게'(같은 1.3배)로, 글꼴은 프리텐다드로 이어진다 */
+    @Test
+    fun v05BigTextMigratesToTextSize() {
+        val old = """{"members":[],"meds":[],"intakes":{},"settings":{"bigText":true,"reminders":true,"slots":{}}}"""
+        val s = Codec.decode(old).settings
+        assertEquals(TextSize.XLARGE, s.textSize)
+        assertEquals(AppFont.PRETENDARD, s.font)
+        val plain = Codec.decode("""{"settings":{"bigText":false}}""").settings
+        assertEquals(TextSize.NORMAL, plain.textSize)
+        // 모르는 글꼴 값(앞으로 생길 글꼴)은 기본 글꼴로
+        assertEquals(AppFont.PRETENDARD, Codec.decode("""{"settings":{"font":"future_font","textSize":"HUGE"}}""").settings.font)
+        // 되돌려 설치한 v0.5도 큰 글씨를 이어 가도록 bigText를 같이 쓴다
+        val enc = org.json.JSONObject(Codec.encode(AppData(settings = Settings(textSize = TextSize.MAX))))
+        assertTrue(enc.getJSONObject("settings").getBoolean("bigText"))
+    }
+
+    @Test
+    fun textScaleIsCappedWithSystemScale() {
+        assertEquals(1.5f, TextSize.effectiveFontScale(1f, TextSize.MAX), 0.001f)
+        assertEquals(0.9f, TextSize.effectiveFontScale(1f, TextSize.SMALL), 0.001f)
+        // 휴대폰 1.5배 × 앱 최대 1.5배 = 2.25 → 2배까지만
+        assertEquals(2f, TextSize.effectiveFontScale(1.5f, TextSize.MAX), 0.001f)
+        // 휴대폰이 이미 2배를 넘으면 줄이지 않는다
+        assertEquals(2.2f, TextSize.effectiveFontScale(2.2f, TextSize.LARGE), 0.001f)
     }
 
     @Test

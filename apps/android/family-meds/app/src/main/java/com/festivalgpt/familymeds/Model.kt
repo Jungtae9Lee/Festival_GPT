@@ -68,7 +68,10 @@ fun takesOn(days: Int, d: DayOfWeek): Boolean = days and dayBit(d) != 0
 
 data class Settings(
     val slotMinutes: Map<Slot, Int> = emptyMap(),
-    val bigText: Boolean = false,
+    /** 글자 크기 (v0.6, 이 휴대폰에만 저장 — 가족 공유 안 함). v0.5의 '큰 글씨 모드'는 [TextSize.XLARGE]로 옮긴다. */
+    val textSize: TextSize = TextSize.NORMAL,
+    /** 글꼴 (v0.6, 이 휴대폰에만 저장) */
+    val font: AppFont = AppFont.PRETENDARD,
     val reminders: Boolean = true,
     /** 가족 공유 중일 때: 이 휴대폰에서는 '나'로 정한 사람 것만 알림. (기기마다 따로) */
     val remindMineOnly: Boolean = false,
@@ -251,4 +254,37 @@ fun daysLabel(days: Int): String = when (days and ALL_DAYS) {
     0b110_0000 -> "주말"
     0 -> "요일 없음"
     else -> DayOfWeek.entries.filter { takesOn(days, it) }.joinToString("·") { dayName(it) }
+}
+
+/** 앱 글자 크기 단계 (v0.6). 휴대폰 글꼴 크기 설정 위에 곱한다. */
+enum class TextSize(val label: String, val scale: Float) {
+    SMALL("작게", 0.9f),
+    NORMAL("보통", 1f),
+    LARGE("크게", 1.15f),
+    XLARGE("아주 크게", 1.3f),
+    MAX("최대", 1.5f);
+
+    companion object {
+        /** 휴대폰 설정 × 앱 설정이 너무 커져 화면이 무너지지 않게: 최대 2배(휴대폰 설정이 이미 그보다 크면 그대로) */
+        const val MAX_COMBINED = 2f
+
+        fun effectiveFontScale(system: Float, size: TextSize): Float =
+            (system * size.scale).coerceAtMost(maxOf(system, MAX_COMBINED))
+
+        fun parse(name: String?): TextSize? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/** 앱 글꼴 (v0.6). [id]는 저장 값. 모두 SIL Open Font License 1.1 (시스템 기본 제외). */
+enum class AppFont(val id: String, val label: String, val note: String) {
+    PRETENDARD("pretendard", "프리텐다드", "앱 기본 · 반듯하고 또렷해요"),
+    NOTO_SANS_KR("noto_sans_kr", "본고딕 (Noto Sans KR)", "안드로이드 기본 글꼴과 비슷해요"),
+    NANUM_GOTHIC("nanum_gothic", "나눔고딕", "익숙하고 편안해요"),
+    GOWUN_DODUM("gowun_dodum", "고운돋움", "부드럽고 단정해요"),
+    JUA("jua", "주아", "동글동글 귀여워요"),
+    SYSTEM("system", "휴대폰 기본 글꼴", "휴대폰 설정의 글꼴을 따라가요");
+
+    companion object {
+        fun parse(id: String?): AppFont = entries.firstOrNull { it.id == id } ?: PRETENDARD
+    }
 }

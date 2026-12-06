@@ -48,7 +48,10 @@ class MainActivity : ComponentActivity() {
         Reminders.ensureChannel(this)
         setContent {
             val data by vm.data.collectAsStateWithLifecycle()
-            FamilyMedsTheme(bigText = data?.settings?.bigText == true) {
+            FamilyMedsTheme(
+                font = data?.settings?.font ?: AppFont.PRETENDARD,
+                textSize = data?.settings?.textSize ?: TextSize.NORMAL,
+            ) {
                 Box(
                     Modifier
                         .fillMaxSize()

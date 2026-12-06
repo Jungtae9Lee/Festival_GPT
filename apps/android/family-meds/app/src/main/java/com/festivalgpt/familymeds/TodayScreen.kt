@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -137,6 +138,8 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
 private fun Welcome(onAdd: () -> Unit, onSample: () -> Unit) {
     val p = pal()
     Column(Modifier.padding(horizontal = ScreenPad, vertical = 12.dp)) {
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium, color = p.accentText)
+        Spacer(Modifier.height(6.dp))
         Text(
             "가족이 먹는 약과 영양제를\n한곳에서 함께 챙겨요",
             style = MaterialTheme.typography.headlineSmall,

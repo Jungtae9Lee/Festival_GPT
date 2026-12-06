@@ -1,6 +1,21 @@
 package com.festivalgpt.familymeds
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,11 +57,10 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
         ScreenTitle("설정")
 
         SectionLabel("보기")
-        SwitchRow(
-            "큰 글씨 모드",
-            "글자와 버튼을 크게 보여 줘요. 부모님 휴대폰에 좋아요.",
-            s.bigText,
-        ) { v -> vm.setSettings { it.copy(bigText = v) } }
+        DisplaySettings(s.textSize, s.font,
+            onSize = { v -> vm.setSettings { it.copy(textSize = v) } },
+            onFont = { v -> vm.setSettings { it.copy(font = v) } },
+        )
 
         SectionGap(Modifier.padding(top = 12.dp))
         SectionLabel("알림")
@@ -136,7 +150,9 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             Text(
                 "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이 디자인 시스템의 색·글자·간격을 참고했어요.\n" +
                     "가족 얼굴 그림: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n" +
-                    "글꼴: Pretendard (SIL Open Font License 1.1)\n" +
+                    "글꼴: 모두 SIL Open Font License 1.1 — Pretendard(길형진), Noto Sans KR(Google·Adobe), " +
+                    "나눔고딕(NAVER), 고운돋움(류양희), 주아(우아한형제들). 본고딕·고운돋움·주아는 앱 크기를 줄이려고 " +
+                    "자주 쓰는 한글 2,350자만 남겼고, 없는 글자는 휴대폰 글꼴로 보여요.\n" +
                     "가족 추가 아이콘: Google Material Symbols (Apache License 2.0)",
                 style = MaterialTheme.typography.bodySmall, color = p.ink3,
             )
@@ -150,6 +166,115 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             editingSlot = null
             vm.setSettings { it.copy(slotMinutes = it.slotMinutes + (slot to m)) }
         }
+    }
+}
+
+/** 글자 크기 5단계 + 글꼴 고르기. 둘 다 이 휴대폰에만 저장된다(가족 공유 데이터 아님). */
+@Composable
+private fun DisplaySettings(size: TextSize, font: AppFont, onSize: (TextSize) -> Unit, onFont: (AppFont) -> Unit) {
+    val p = pal()
+    val density = LocalDensity.current
+    // 미리보기: 지금 고른 글꼴·크기가 바로 반영된 앱 글자 그대로
+    Column(
+        Modifier
+            .padding(horizontal = ScreenPad, vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(p.paper2)
+            .padding(16.dp)
+    ) {
+        Text("미리보기", style = MaterialTheme.typography.labelMedium, color = p.ink3)
+        Spacer(Modifier.height(6.dp))
+        Text("엄마 · 아침 챙길 시간", style = MaterialTheme.typography.titleMedium)
+        Text("종합비타민 1알 · 식후", style = MaterialTheme.typography.bodyLarge, color = p.ink2)
+        Spacer(Modifier.height(4.dp))
+        Text("${size.label} · ${font.label}", style = MaterialTheme.typography.bodySmall, color = p.accentText)
+    }
+
+    Text(
+        "글자 크기", style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 16.dp, bottom = 8.dp),
+    )
+    Row(
+        Modifier
+            .padding(horizontal = ScreenPad)
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        TextSize.entries.forEach { t ->
+            val sel = t == size
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(56.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) p.accentSoft else p.paper2)
+                    .border(if (sel) 2.dp else 0.dp, if (sel) p.accent else Color.Transparent, RoundedCornerShape(12.dp))
+                    .selectable(sel, role = Role.RadioButton) { onSize(t) }
+                    .semantics { contentDescription = "글자 크기 ${t.label}" },
+                contentAlignment = Alignment.Center,
+            ) {
+                // 단추 속 '가'는 휴대폰 글자 크기와 상관없이 단계만큼만 커진다(넘치지 않게)
+                Text(
+                    "가",
+                    fontSize = with(density) { (15 * t.scale).dp.toSp() },
+                    fontWeight = FontWeight.Bold,
+                    color = if (sel) p.accentText else p.ink2,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+    Text(
+        "${size.label} — 휴대폰 설정의 글자 크기 위에 한 번 더 적용돼요. 둘을 합쳐 2배까지만 커져요.",
+        style = MaterialTheme.typography.bodySmall, color = p.ink3,
+        modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
+    )
+
+    Text(
+        "글꼴", style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = ScreenPad, end = ScreenPad, top = 12.dp, bottom = 4.dp),
+    )
+    Column(Modifier.selectableGroup()) {
+        AppFont.entries.forEach { f ->
+            val sel = f == font
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .selectable(sel, role = Role.RadioButton) { onFont(f) }
+                    .padding(horizontal = ScreenPad, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    // 글꼴 이름을 그 글꼴로 보여 준다
+                    Text(f.label, style = typographyFor(f).titleMedium)
+                    Text(f.note, style = typographyFor(f).bodyMedium, color = p.ink3)
+                }
+                Spacer(Modifier.width(12.dp))
+                RadioDot(sel)
+            }
+        }
+    }
+    Text(
+        "글꼴과 글자 크기는 이 휴대폰에만 저장돼요. 가족 휴대폰에는 바뀌지 않아요.",
+        style = MaterialTheme.typography.bodySmall, color = p.ink3,
+        modifier = Modifier.padding(horizontal = ScreenPad, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun RadioDot(selected: Boolean) {
+    val p = pal()
+    Box(
+        Modifier
+            .size(24.dp)
+            .clip(CircleShape)
+            .border(2.dp, if (selected) p.accent else p.line, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Box(Modifier.size(12.dp).clip(CircleShape).background(p.accent))
     }
 }
 

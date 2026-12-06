@@ -123,7 +123,7 @@ object FamilySchema {
     /**
      * 원격 상태를 기기 데이터에 합친다. 구성원·약·시간대는 원격이 정답,
      * 기록은 듣는 범위([Remote.windowStart] 이후)만 원격으로 바꾸고 그 전 것은 기기에 남은 것을 둔다.
-     * 기기별 설정(큰 글씨, 알림)과 [AppData.family]는 그대로.
+     * 기기별 설정(글자 크기·글꼴, 알림)과 [AppData.family]는 그대로.
      */
     fun merge(local: AppData, r: Remote): AppData {
         val keepOld = local.intakes.filterKeys { k -> (Schedule.parseKey(k)?.first ?: Long.MIN_VALUE) < r.windowStart }

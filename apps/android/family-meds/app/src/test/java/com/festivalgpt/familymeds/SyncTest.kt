@@ -82,8 +82,8 @@ class SyncTest {
         val up = FamilySchema.diff(base, slots, "u").single() as FamilySchema.Op.UpdateFamily
         assertEquals(mapOf("MORNING" to 450L), up.fields["slotMinutes"])
 
-        // 기기별 설정(큰 글씨)은 올리지 않는다
-        assertTrue(FamilySchema.diff(base, base.copy(settings = base.settings.copy(bigText = true)), "u").isEmpty())
+        // 기기별 설정(글자 크기·글꼴)은 올리지 않는다
+        assertTrue(FamilySchema.diff(base, base.copy(settings = base.settings.copy(textSize = TextSize.MAX, font = AppFont.JUA)), "u").isEmpty())
     }
 
     @Test
@@ -114,7 +114,7 @@ class SyncTest {
         val local = base.copy(
             intakes = mapOf(oldKey to 1L, staleKey to 2L),
             checkedBy = mapOf(oldKey to "son", staleKey to "son"),
-            settings = Settings(bigText = true),
+            settings = Settings(textSize = TextSize.XLARGE, font = AppFont.NANUM_GOTHIC),
             family = FamilyLink("f", "mom", "우리"),
         )
         val remote = FamilySchema.Remote(
@@ -131,7 +131,8 @@ class SyncTest {
         assertEquals("son", m.checkedBy[oldKey])
         assertEquals("mom", m.checkedBy[key])
         assertEquals(420, m.settings.slotMinute(Slot.MORNING))
-        assertTrue(m.settings.bigText) // 기기별 설정 유지
+        assertEquals(TextSize.XLARGE, m.settings.textSize) // 기기별 설정 유지
+        assertEquals(AppFont.NANUM_GOTHIC, m.settings.font)
         assertEquals(FamilyLink("f", "mom", "우리 집"), m.family)
     }
 

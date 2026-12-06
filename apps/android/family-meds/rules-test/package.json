@@ -2,7 +2,7 @@
   "name": "family-meds-rules-test",
   "private": true,
   "type": "module",
-  "description": "우리집 약챙김 Firestore 보안 규칙 테스트 (Firebase 에뮬레이터)",
+  "description": "냠냠꿀꺽 Firestore 보안 규칙 테스트 (Firebase 에뮬레이터)",
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-familymeds --config ../firebase.json \"node --test rules.test.mjs\""
   },

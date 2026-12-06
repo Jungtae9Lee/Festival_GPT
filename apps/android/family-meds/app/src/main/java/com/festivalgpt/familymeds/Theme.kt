@@ -12,7 +12,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -28,7 +30,10 @@ import androidx.compose.ui.unit.sp
  *  - 주색 Green 600 #0B9552(버튼 채움, 흰 글자 3.9:1 — 17sp 굵은 글자 기준 통과), 옅은 면 Green 100 #EEF9F3·Green 200 #E3F6ED
  *  - 선 #DCDEE0(입력·고리) / #EFEFF0(구분선), 오류는 #FF5252를 흰 바탕 4.5:1에 맞춰 #D93A3A로 어둡게
  * 다크 모드는 네이버페이에 정의가 없어 같은 위계로 직접 만들었다.
- * 가족 색 6가지는 색약 안전 팔레트(Okabe–Ito)를 바탕으로 주색 초록을 빼고 명도를 고르게 맞췄다.
+ * 가족 색 8가지 (v0.6): 주황·파랑·노랑·분홍·하늘·회청·보라·청록. 노랑은 겨자색이 아닌 선명한 노랑.
+ *  - [members]: 고르는 동그라미·옷·막대에 쓰는 진한 색
+ *  - [membersBg]: 얼굴 동그라미 바탕. v0.5(14%)보다 진하게 섞어 고른 색이 바탕에 분명히 보인다
+ *  - [membersInk]: 바탕 위 글자(이름 첫 글자)용 어두운 색 — 노랑도 읽히게
  */
 @Immutable
 data class Palette(
@@ -57,24 +62,38 @@ data class Palette(
     /** 아바타 얼굴색 */
     val face: Color,
     val members: List<Color>,
-    val membersSoft: List<Color>,
+    val membersBg: List<Color>,
+    val membersInk: List<Color>,
 ) {
     fun member(i: Int) = members[Math.floorMod(i, members.size)]
-    fun memberSoft(i: Int) = membersSoft[Math.floorMod(i, membersSoft.size)]
+    fun memberBg(i: Int) = membersBg[Math.floorMod(i, membersBg.size)]
+    fun memberInk(i: Int) = membersInk[Math.floorMod(i, membersInk.size)]
+    /** 가족 색으로 칠한 면 위의 체크 표시 색 (노랑 위에서는 어두운 색) */
+    fun onMember(i: Int) = if (member(i).luminance() > 0.5f) Color(0xFF1E1E23) else Color.White
 }
 
+/** 저장 값(Member.color)은 이 목록의 번호. 0~5는 v0.5와 같은 계열(호박→노랑)이라 기존 가족 색이 크게 바뀌지 않는다. */
+val MemberColorNames = listOf("주황", "파랑", "노랑", "분홍", "하늘", "회청", "보라", "청록")
+
 private val MembersLight = listOf(
-    Color(0xFFD55E00), // 주홍
-    Color(0xFF1F6FC0), // 파랑
-    Color(0xFFB27C00), // 호박
-    Color(0xFFB04F93), // 자주
-    Color(0xFF2E97CF), // 하늘
+    Color(0xFFF2711C), // 주황
+    Color(0xFF2F6BDB), // 파랑
+    Color(0xFFFFC21A), // 노랑
+    Color(0xFFE04F98), // 분홍
+    Color(0xFF27A9E8), // 하늘
     Color(0xFF66707C), // 회청
+    Color(0xFF8A5CD6), // 보라
+    Color(0xFF11A69A), // 청록
+)
+private val MembersInkLight = listOf(
+    Color(0xFFA9440A), Color(0xFF1F4FAE), Color(0xFF7A5600), Color(0xFF9E2C66),
+    Color(0xFF0B668F), Color(0xFF454C55), Color(0xFF5E35A8), Color(0xFF07665E),
 )
 private val MembersDark = listOf(
-    Color(0xFFFF8F4D), Color(0xFF6FA6F2), Color(0xFFF2BE3C),
-    Color(0xFFE48BCB), Color(0xFF8AD2F6), Color(0xFFAAB3BE),
+    Color(0xFFFF9A52), Color(0xFF6E9CF2), Color(0xFFFFD234), Color(0xFFF27DB8),
+    Color(0xFF5CC4F5), Color(0xFFA7B0BB), Color(0xFFB08CF0), Color(0xFF3FCDBE),
 )
+private val DarkPaper = Color(0xFF141517)
 
 val LightPalette = Palette(
     paper = Color(0xFFFFFFFF),
@@ -94,11 +113,12 @@ val LightPalette = Palette(
     danger = Color(0xFFD93A3A),
     face = Color(0xFFFFFFFF),
     members = MembersLight,
-    membersSoft = MembersLight.map { lerp(Color.White, it, 0.14f) },
+    membersBg = MembersLight.map { lerp(Color.White, it, 0.4f) },
+    membersInk = MembersInkLight,
 )
 
 val DarkPalette = Palette(
-    paper = Color(0xFF141517),
+    paper = DarkPaper,
     paper2 = Color(0xFF1E2023),
     paper3 = Color(0xFF2A2D31),
     rule = Color(0xFF26282C),
@@ -115,12 +135,13 @@ val DarkPalette = Palette(
     danger = Color(0xFFFF7070),
     face = Color(0xFFF2F3F5),
     members = MembersDark,
-    membersSoft = MembersDark.map { lerp(Color(0xFF141517), it, 0.22f) },
+    membersBg = MembersDark.map { lerp(DarkPaper, it, 0.42f) },
+    membersInk = MembersDark.map { lerp(Color.White, it, 0.35f) },
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 
-/** 큰 글씨 모드 여부. 글자 말고도 체크 버튼 같은 누르는 곳을 키울 때 쓴다. */
+/** 글자가 커진 상태(앱 글자 크기 × 휴대폰 글꼴 크기가 1.3배 이상). 글자 말고도 체크 버튼 같은 누르는 곳을 키울 때 쓴다. */
 val LocalBigText = staticCompositionLocalOf { false }
 
 val Pretendard = FontFamily(
@@ -129,37 +150,74 @@ val Pretendard = FontFamily(
     Font(R.font.pretendard_bold, FontWeight.Bold),
 )
 
-private fun style(size: Int, line: Float, weight: FontWeight, tracking: Double = -0.01) = TextStyle(
-    fontFamily = Pretendard,
-    fontSize = size.sp,
-    lineHeight = (size * line).sp,
+/** 앱에 넣은 글꼴 (v0.6). 굵기 두 가지만 넣은 글꼴은 SemiBold 자리에 Bold를 쓴다. 고운돋움·주아는 한 굵기뿐이라 굵게는 휴대폰이 덧그린다. */
+fun AppFont.family(): FontFamily = when (this) {
+    AppFont.SYSTEM -> FontFamily.Default
+    AppFont.PRETENDARD -> Pretendard
+    AppFont.NOTO_SANS_KR -> FontFamily(
+        Font(R.font.notosanskr_regular, FontWeight.Normal),
+        Font(R.font.notosanskr_bold, FontWeight.SemiBold),
+        Font(R.font.notosanskr_bold, FontWeight.Bold),
+    )
+    AppFont.NANUM_GOTHIC -> FontFamily(
+        Font(R.font.nanumgothic_regular, FontWeight.Normal),
+        Font(R.font.nanumgothic_bold, FontWeight.SemiBold),
+        Font(R.font.nanumgothic_bold, FontWeight.Bold),
+    )
+    AppFont.GOWUN_DODUM -> FontFamily(Font(R.font.gowundodum_regular, FontWeight.Normal))
+    AppFont.JUA -> FontFamily(Font(R.font.jua_regular, FontWeight.Normal))
+}
+
+/**
+ * 글꼴마다 글자 몸집이 달라서 같은 sp라도 크기·줄 간격이 다르게 보인다.
+ * 나눔고딕은 글자가 커 보여서 조금 줄인다. 또 나눔고딕·주아는 글꼴 안의 위아래 여백 값(ascent+descent)이 1em뿐이라,
+ * Compose 기본(첫 줄 위·끝 줄 아래 여백을 글꼴 값까지 잘라 냄)으로는 제목과 설명이 붙어 보인다 → 자르지 않게 한다.
+ */
+private fun metricsFix(font: AppFont): Pair<Float, Float> = when (font) {
+    AppFont.NANUM_GOTHIC -> 0.95f to 1f
+    else -> 1f to 1f
+}
+
+private fun style(font: AppFont, family: FontFamily, size: Int, line: Float, weight: FontWeight, tracking: Double = -0.01) = TextStyle(
+    fontFamily = family,
+    fontSize = (size * metricsFix(font).first).sp,
+    lineHeight = (size * line * metricsFix(font).second).sp,
     fontWeight = weight,
     letterSpacing = tracking.em,
+    lineHeightStyle = if (font == AppFont.NANUM_GOTHIC || font == AppFont.JUA) LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None) else null,
 )
 
-private val AppTypography = Typography(
-    displayLarge = style(40, 1.15f, FontWeight.Bold, -0.03),
-    displayMedium = style(32, 1.2f, FontWeight.Bold, -0.03),
-    displaySmall = style(28, 1.2f, FontWeight.Bold, -0.02),
-    headlineLarge = style(26, 1.3f, FontWeight.Bold, -0.025),
-    headlineMedium = style(24, 1.3f, FontWeight.Bold, -0.02),
-    headlineSmall = style(22, 1.35f, FontWeight.Bold, -0.02),
-    titleLarge = style(19, 1.35f, FontWeight.Bold, -0.02),
-    titleMedium = style(17, 1.4f, FontWeight.SemiBold),
-    titleSmall = style(15, 1.4f, FontWeight.SemiBold),
-    bodyLarge = style(17, 1.5f, FontWeight.Normal),
-    bodyMedium = style(15, 1.5f, FontWeight.Normal),
-    bodySmall = style(13, 1.45f, FontWeight.Normal, 0.0),
-    labelLarge = style(15, 1.3f, FontWeight.SemiBold, -0.01),
-    labelMedium = style(13, 1.3f, FontWeight.SemiBold, 0.0),
-    labelSmall = style(12, 1.3f, FontWeight.SemiBold, 0.01),
-)
+/** 주아는 글자 자체가 굵어서 굵게를 덧그리지 않는다 */
+private fun appTypography(font: AppFont): Typography {
+    val fam = font.family()
+    val bold = if (font == AppFont.JUA) FontWeight.Normal else FontWeight.Bold
+    val semi = if (font == AppFont.JUA) FontWeight.Normal else FontWeight.SemiBold
+    val reg = FontWeight.Normal
+    return Typography(
+        displayLarge = style(font, fam, 40, 1.15f, bold, -0.03),
+        displayMedium = style(font, fam, 32, 1.2f, bold, -0.03),
+        displaySmall = style(font, fam, 28, 1.2f, bold, -0.02),
+        headlineLarge = style(font, fam, 26, 1.3f, bold, -0.025),
+        headlineMedium = style(font, fam, 24, 1.3f, bold, -0.02),
+        headlineSmall = style(font, fam, 22, 1.35f, bold, -0.02),
+        titleLarge = style(font, fam, 19, 1.35f, bold, -0.02),
+        titleMedium = style(font, fam, 17, 1.4f, semi),
+        titleSmall = style(font, fam, 15, 1.4f, semi),
+        bodyLarge = style(font, fam, 17, 1.5f, reg),
+        bodyMedium = style(font, fam, 15, 1.5f, reg),
+        bodySmall = style(font, fam, 13, 1.45f, reg, 0.0),
+        labelLarge = style(font, fam, 15, 1.3f, semi, -0.01),
+        labelMedium = style(font, fam, 13, 1.3f, semi, 0.0),
+        labelSmall = style(font, fam, 12, 1.3f, semi, 0.01),
+    )
+}
 
-/** 큰 글씨 모드에서 글자에 곱하는 배율 (휴대폰 글꼴 크기 설정 위에 추가로 곱함) */
-const val BIG_TEXT_SCALE = 1.3f
+/** 글꼴마다 한 번만 만든다 */
+private val typographyCache = HashMap<AppFont, Typography>()
+fun typographyFor(font: AppFont): Typography = typographyCache.getOrPut(font) { appTypography(font) }
 
 @Composable
-fun FamilyMedsTheme(bigText: Boolean, content: @Composable () -> Unit) {
+fun FamilyMedsTheme(font: AppFont = AppFont.PRETENDARD, textSize: TextSize = TextSize.NORMAL, content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val p = if (dark) DarkPalette else LightPalette
     val scheme = if (dark) {
@@ -180,9 +238,11 @@ fun FamilyMedsTheme(bigText: Boolean, content: @Composable () -> Unit) {
         )
     }
     val density = LocalDensity.current
-    val scaled = if (bigText) Density(density.density, density.fontScale * BIG_TEXT_SCALE) else density
-    CompositionLocalProvider(LocalPalette provides p, LocalDensity provides scaled, LocalBigText provides bigText) {
-        MaterialTheme(colorScheme = scheme, typography = AppTypography) {
+    val fontScale = TextSize.effectiveFontScale(density.fontScale, textSize)
+    // '보통'이면 휴대폰 Density를 그대로 둔다(안드로이드 14의 비선형 글자 크기 변환 유지)
+    val scaled = if (textSize == TextSize.NORMAL) density else Density(density.density, fontScale)
+    CompositionLocalProvider(LocalPalette provides p, LocalDensity provides scaled, LocalBigText provides (fontScale >= 1.3f)) {
+        MaterialTheme(colorScheme = scheme, typography = typographyFor(font)) {
             // 색을 따로 주지 않은 글자·아이콘은 먹색 (다크 모드에서 검은 글자가 되지 않도록)
             CompositionLocalProvider(LocalContentColor provides p.ink, content = content)
         }
