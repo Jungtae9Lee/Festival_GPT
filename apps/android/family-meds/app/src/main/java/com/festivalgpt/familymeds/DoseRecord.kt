@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.lerp as dpLerp
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -68,7 +69,7 @@ import kotlin.math.sin
 /*
  * (v0.4) 복용 기록 표시와 고치기. v0.9에서 모양·흐름을 다듬었다.
  *  - '먹었음'은 한 번 눌러 바로 기록(시각 선택 없음) + 실행 취소 스낵바.
- *  - 기록한 줄: '복약 완료 · 오후 9:36' · '아들이 기록'. 작은 '수정' · '취소'는 '✓ 먹었음' 버튼 곁에(v0.9.9).
+ *  - 기록한 줄: '복약 완료 · 오후 9:36 · 아들이 기록' 한 줄(v0.9.10). 작은 '수정' · '취소'는 '✓ 먹었음' 버튼 곁에(v0.9.9).
  *  - 시간 수정은 바텀시트(날짜는 어제·오늘 같은 버튼으로, 시각은 시계), 기록 취소는 바로 지우고 '되돌리기'.
  */
 
@@ -132,13 +133,14 @@ fun doseCancelA11y(dose: Dose): String = "${dose.member.name} ${dose.med.name} �
 fun DoseRecordActions(dose: Dose, onEditTime: () -> Unit, onCancel: () -> Unit) {
     val p = pal()
     Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        RecordAction("수정", p.ink, onEditTime, a11y = doseEditTimeA11y(dose))
-        RecordAction("취소", p.ink2, onCancel, a11y = doseCancelA11y(dose))
+        // (v0.9.10) 좌우 여백을 조금 줄여 '복약 완료 · 시각 · 기록한 사람'이 같은 줄에 들어갈 자리를 만든다
+        RecordAction("수정", p.ink, onEditTime, a11y = doseEditTimeA11y(dose), hPad = 9.dp)
+        RecordAction("취소", p.ink2, onCancel, a11y = doseCancelA11y(dose), hPad = 9.dp)
     }
 }
 
 /**
- * 기록한 줄 아래: '✓ 복약 완료 · 오후 9:36', 기록한 사람.
+ * 기록한 줄 아래: '✓ 복약 완료 · 오후 9:36 · (아바타) 아들이 기록' 한 줄(넘치면 기록한 사람만 다음 줄, v0.9.10).
  * (v0.9.9) 작은 '수정' '취소'는 따로 한 줄을 차지하지 않는다:
  *  - [actionsHere] true(보통 글자): '복약 완료' 줄 오른쪽 끝 = 위의 '✓ 먹었음' 버튼 바로 아래.
  *  - false(큰 글자): 버튼은 '✓ 먹었음' 버튼 오른쪽에 따로 그린다(DoseRow).
@@ -155,10 +157,12 @@ fun TakenInfo(
 ) {
     val p = pal()
     val at = dose.takenAt ?: return
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val who = recorderLabel(dose, recorder)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        // (v0.9.10) 기록한 사람은 '복약 완료 · 오후 2:33' 바로 옆에. 자리가 모자라면 다음 줄로(그때는 '·' 없이).
+        TakenLine(Modifier.weight(1f)) {
             // '복약 완료 · 오후 2:33'을 한 덩어리로: 큰 글자에서도 '복약 완료 ·'와 시각이 따로 떨어지지 않게 (round2)
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Top) {
+            Row(verticalAlignment = Alignment.Top) {
                 Icon(AppIcons.Check, null, tint = p.done, modifier = Modifier.padding(top = 2.dp).size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
@@ -167,17 +171,52 @@ fun TakenInfo(
                     color = p.done,
                 )
             }
-            if (actionsHere) {
-                Spacer(Modifier.width(Space.xs))
-                DoseRecordActions(dose, onEditTime, onCancel)
+            if (who != null && recorder != null) {
+                // 한 줄에 들어가도록 촘촘하게: 구분점 좌우 3dp, 아바타 16dp
+                Text("·", style = MaterialTheme.typography.labelMedium, color = p.ink3, modifier = Modifier.padding(horizontal = 3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(recorder, 16.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text(who, style = MaterialTheme.typography.labelMedium, color = p.ink2)
+                }
             }
         }
-        val who = recorderLabel(dose, recorder)
-        if (who != null && recorder != null) {
-            Row(Modifier.padding(top = if (actionsHere) 0.dp else Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(recorder, 20.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(who, style = MaterialTheme.typography.labelMedium, color = p.ink2)
+        if (actionsHere) {
+            Spacer(Modifier.width(2.dp))
+            DoseRecordActions(dose, onEditTime, onCancel)
+        }
+    }
+}
+
+/**
+ * (v0.9.10) [상태, 구분점, 기록한 사람] 세 칸을 한 줄에. 다 들어가면 세로 가운데로 나란히,
+ * 안 들어가면 기록한 사람을 다음 줄 맨 앞으로 내리고 구분점은 그리지 않는다. 칸이 하나면 그대로.
+ */
+@Composable
+private fun TakenLine(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val ps = measurables.map { it.measure(loose) }
+        val first = ps[0]
+        // weight로 받은 칸을 다 차지해야 가운데로 밀리지 않는다
+        fun w(content: Int) = if (constraints.hasBoundedWidth) constraints.maxWidth else content
+        if (ps.size < 3) {
+            return@Layout layout(w(first.width), first.height) { first.place(0, 0) }
+        }
+        val (_, dot, who) = ps
+        val oneLine = first.width + dot.width + who.width <= constraints.maxWidth
+        if (oneLine) {
+            val h = maxOf(first.height, dot.height, who.height)
+            layout(w(first.width + dot.width + who.width), h) {
+                first.place(0, (h - first.height) / 2)
+                dot.place(first.width, (h - dot.height) / 2)
+                who.place(first.width + dot.width, (h - who.height) / 2)
+            }
+        } else {
+            val gap = 2.dp.roundToPx()
+            layout(w(maxOf(first.width, who.width)), first.height + gap + who.height) {
+                first.place(0, 0)
+                who.place(0, first.height + gap)
             }
         }
     }
@@ -185,7 +224,7 @@ fun TakenInfo(
 
 /** 기록 줄의 작은 버튼(회색 면 32dp, 누르는 곳 48dp). 큰 글씨에서도 줄바꿈되지 않고 늘어난다. */
 @Composable
-fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String = text) {
+fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String = text, hPad: Dp = Space.m) {
     val p = pal()
     val interaction = remember { MutableInteractionSource() }
     val scale = pressScale(interaction)
@@ -204,7 +243,7 @@ fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String =
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(Look.chipShape(look()))
                 .background(p.paper2)
-                .padding(horizontal = Space.m, vertical = 6.dp),
+                .padding(horizontal = hPad, vertical = 6.dp),
         )
     }
 }

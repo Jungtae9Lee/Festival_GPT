@@ -7,11 +7,13 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
@@ -84,6 +86,12 @@ class DoseRowTest {
         assert(c.left > e.left)
         if (size == TextSize.MAX) assert(e.bottom <= done.top) { "큰 글자: '먹었음' 줄에 있어야 함" }
         else assert(e.top < done.bottom && e.bottom > done.top) { "보통 글자: '복약 완료' 줄에 있어야 함" }
+        // (v0.9.10) 기록한 사람은 '복약 완료' 줄 바로 옆(보통 글자), 큰 글자에서도 그 위로 가지 않는다
+        val who = rule.onNodeWithText("본인이 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        if (size == TextSize.NORMAL) {
+            assert(who.top < done.bottom && who.bottom > done.top) { "보통 글자: 기록한 사람이 '복약 완료' 줄에 있어야 함" }
+            assert(who.left >= done.right) { "기록한 사람은 '복약 완료' 오른쪽" }
+        } else assert(who.top >= done.top)
         assertEquals("엄마 비타민 B 복약 시간 수정", doseEditTimeA11y(dose))
         assertEquals("엄마 비타민 B 기록 취소", doseCancelA11y(dose))
         // 누르는 곳(48dp)은 글자를 감싼 부모 버튼
@@ -107,4 +115,22 @@ class DoseRowTest {
 
     @Test
     fun onlyTheButtonMarks_maxText() = check(TextSize.MAX)
+
+    /** (v0.9.10) 좁은 칸·큰 글자: 기록한 사람이 다음 줄 맨 앞으로 내려가고 구분점 '·'은 그리지 않는다. */
+    @Test
+    fun recorderWrapsWithoutDot_narrow() {
+        val dose = Schedule.dosesOn(data, day).first().copy(takenAt = day.atTime(9, 5).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), takenBy = "m")
+        rule.setContent {
+            FamilyMedsTheme(textSize = TextSize.MAX) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(240.dp)) {
+                    TakenInfo(dose, day, mom, onEditTime = {}, onCancel = {}, actionsHere = false)
+                }
+            }
+        }
+        val done = rule.onNodeWithText("복약 완료", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val who = rule.onNodeWithText("본인이 기록", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assert(who.top >= done.bottom) { "좁으면 기록한 사람은 다음 줄" }
+        val dots = rule.onAllNodesWithText("·", useUnmergedTree = true).fetchSemanticsNodes()
+        assert(dots.none { it.layoutInfo.isPlaced }) { "줄바꿈되면 '·'은 그리지 않음" }
+    }
 }
