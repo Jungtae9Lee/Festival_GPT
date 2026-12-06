@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -110,7 +111,7 @@ fun TakenInfo(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(AppIcons.Check, null, tint = p.accent, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(3.dp))
-                Text("복약 완료", style = MaterialTheme.typography.labelLarge, color = p.accent)
+                Text("복약 완료", style = MaterialTheme.typography.labelLarge, color = p.accentText)
             }
             Text(takenLabel(at, doseDay), style = MaterialTheme.typography.labelLarge, color = p.ink)
         }
@@ -122,32 +123,33 @@ fun TakenInfo(
                 Text(who, style = MaterialTheme.typography.labelMedium, color = p.ink2)
             }
         }
+        // 보조 동작은 글자 버튼. 글자 시작선을 위 줄과 맞추려고 버튼 안쪽 여백만큼 왼쪽으로 당긴다.
         FlowRow(
-            Modifier.padding(top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier
+                .padding(top = 2.dp)
+                .offset(x = (-10).dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            TextAction("시간 수정", p.accent, onEditTime, a11y = "${dose.med.name} 복약 시간 수정")
-            TextAction("기록 취소", p.ink2, onCancel, a11y = "${dose.med.name} 기록 취소")
+            RecordAction("시간 수정", p.accentText, onEditTime, a11y = "${dose.med.name} 복약 시간 수정")
+            RecordAction("기록 취소", p.ink3, onCancel, a11y = "${dose.med.name} 기록 취소")
         }
     }
 }
 
-/** 글자 버튼(작은 회색 알약 모양). 큰 글씨에서도 줄바꿈되지 않고 늘어나며 터치 영역 48dp 이상. */
+/** 기록 줄의 글자 버튼(바탕 없음). 큰 글씨에서도 줄바꿈되지 않고 늘어나며 터치 높이 44dp 이상. */
 @Composable
-fun TextAction(text: String, color: Color, onClick: () -> Unit, a11y: String = text) {
-    val p = pal()
+fun RecordAction(text: String, color: Color, onClick: () -> Unit, a11y: String = text) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
         color = color,
         softWrap = false,
         modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(p.paper2)
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClickLabel = a11y, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 12.dp),
     )
 }
 
@@ -158,6 +160,7 @@ fun CancelRecordDialog(dose: Dose, onDismiss: () -> Unit, onConfirm: () -> Unit)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.paper,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("기록을 취소할까요?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
@@ -193,6 +196,7 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.paper,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("복약 시간 수정", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -205,7 +209,7 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(p.paper2)
                         .clickable(role = Role.Button, onClickLabel = "날짜 바꾸기") { pickingDay = true }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -236,7 +240,7 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
             TextButton(onClick = {
                 val ms = editedTakenAt(pickDay, time.hour * 60 + time.minute, System.currentTimeMillis(), zone)
                 if (ms == null) error = true else onSave(ms)
-            }) { Text("저장", style = MaterialTheme.typography.labelLarge, color = p.accent) }
+            }) { Text("저장", style = MaterialTheme.typography.labelLarge, color = p.accentText) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) }
@@ -265,7 +269,7 @@ fun EditTakenTimeDialog(dose: Dose, doseDay: LocalDate, today: LocalDate, onDism
                     state.selectedDateMillis?.let { day = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() }
                     error = false
                     pickingDay = false
-                }) { Text("확인", style = MaterialTheme.typography.labelLarge, color = p.accent) }
+                }) { Text("확인", style = MaterialTheme.typography.labelLarge, color = p.accentText) }
             },
             dismissButton = {
                 TextButton(onClick = { pickingDay = false }) { Text("취소", style = MaterialTheme.typography.labelLarge, color = p.ink2) }

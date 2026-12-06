@@ -103,13 +103,14 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
             item { PermissionBanner(onOpenSettings) }
         }
         byMember.forEach { (member, list) ->
+            item(key = "g-${member.id}") { SectionGap() }
             item(key = "h-${member.id}") { MemberHeader(member, list) }
             if (list.isEmpty()) {
                 item(key = "e-${member.id}") {
                     Text(
                         "오늘은 챙길 게 없어요",
                         style = MaterialTheme.typography.bodyMedium, color = p.ink3,
-                        modifier = Modifier.padding(start = ScreenPad + 52.dp, bottom = 8.dp),
+                        modifier = Modifier.padding(start = ScreenPad, bottom = 16.dp),
                     )
                 }
             }
@@ -124,7 +125,7 @@ fun TodayScreen(vm: AppViewModel, data: AppData, onAddFamily: () -> Unit, onOpen
                     )
                 }
             }
-            item(key = "s-${member.id}") { Spacer(Modifier.height(20.dp)) }
+            item(key = "s-${member.id}") { Spacer(Modifier.height(8.dp)) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -149,7 +150,7 @@ private fun Welcome(onAdd: () -> Unit, onSample: () -> Unit) {
         Spacer(Modifier.height(28.dp))
         PrimaryButton("가족 추가하기", onAdd, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        SecondaryButton("예시 가족으로 둘러보기", onSample, Modifier.fillMaxWidth())
+        TextAction("예시 가족으로 둘러보기", onSample, Modifier.fillMaxWidth(), color = p.accentText)
         Spacer(Modifier.height(8.dp))
         Text(
             "예시 가족에는 지난 3주 기록이 들어 있어요. 가족 화면에서 언제든 고치거나 지울 수 있어요.",
@@ -165,7 +166,7 @@ private fun SummaryStrip(data: AppData, today: LocalDate, byMember: Map<Member, 
     val all = byMember.values.flatten()
     val total = all.size
     val taken = all.count { it.taken }
-    Column(Modifier.padding(bottom = 12.dp)) {
+    Column(Modifier.padding(bottom = 20.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -231,9 +232,8 @@ private fun MemberHeader(member: Member, list: List<Dose>) {
     }
 
     Column(Modifier.padding(horizontal = ScreenPad)) {
-        Rule()
         Row(
-            Modifier.padding(top = 16.dp, bottom = 10.dp),
+            Modifier.padding(top = 20.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(member, 40.dp)
@@ -245,14 +245,14 @@ private fun MemberHeader(member: Member, list: List<Dose>) {
                 Row(
                     Modifier
                         .scale(s)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(p.accentSoft)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(p.accentSoft2)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(AppIcons.Check, null, tint = p.accent, modifier = Modifier.size(16.dp))
+                    Icon(AppIcons.Check, null, tint = p.accentText, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("다 챙겼어요", style = MaterialTheme.typography.labelLarge, color = p.accent)
+                    Text("다 챙겼어요", style = MaterialTheme.typography.labelLarge, color = p.accentText)
                 }
             } else if (n > 0) {
                 Text("$t/$n", style = MaterialTheme.typography.titleMedium, color = p.ink2)
@@ -289,9 +289,9 @@ private fun WhoAmIBanner(vm: AppViewModel, data: AppData) {
             .padding(horizontal = ScreenPad)
             .padding(bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(p.paper2)
-            .padding(16.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
@@ -411,7 +411,7 @@ fun DoseRow(
             )
             if (!dose.taken) {
                 Text(
-                    "먹었음", style = MaterialTheme.typography.labelMedium, color = p.accent,
+                    "먹었음", style = MaterialTheme.typography.labelMedium, color = p.accentText,
                     maxLines = 1, softWrap = false,
                     modifier = Modifier.offset(y = (-6).dp),
                 )
@@ -481,7 +481,7 @@ fun CheckButton(taken: Boolean, color: Color, onClick: (() -> Unit)?, size: Dp =
             val r = size.toPx() / 2f
             val f = fill.floatValue
             // 바탕 고리
-            drawCircle(p.rule, r - 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+            drawCircle(p.line, r - 1.dp.toPx(), c, style = Stroke(2.dp.toPx()))
             // 퍼지는 알갱이와 고리
             val b = burst.floatValue
             if (b in 0f..1f) {
@@ -586,9 +586,9 @@ private fun PermissionBanner(onOpenSettings: () -> Unit) {
             .padding(horizontal = ScreenPad)
             .padding(bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(p.paper2)
-            .padding(16.dp)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(AppIcons.Bell, null, tint = p.accent, modifier = Modifier.size(20.dp))
@@ -611,14 +611,7 @@ private fun PermissionBanner(onOpenSettings: () -> Unit) {
                 { if (!perm.notifications) request() else openExactAlarmSettings(ctx) },
             )
             Spacer(Modifier.width(8.dp))
-            Text(
-                "나중에",
-                style = MaterialTheme.typography.labelLarge, color = p.ink3,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { hidden = true }
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-            )
+            TextAction("나중에", { hidden = true })
         }
     }
 }

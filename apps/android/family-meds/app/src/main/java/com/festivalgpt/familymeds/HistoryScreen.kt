@@ -116,7 +116,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             modifier = Modifier.padding(horizontal = ScreenPad, vertical = 6.dp),
         )
         Spacer(Modifier.height(12.dp))
-        Rule(Modifier.padding(horizontal = ScreenPad))
+        SectionGap()
         // 달 이동
         Row(
             Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -124,14 +124,14 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
         ) {
             val canPrev = month > earliest
             val canNext = month < thisMonth
-            IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, tint = if (canPrev) p.ink else p.paper3)
+            IconAction(AppIcons.ChevronLeft, "이전 달", { if (canPrev) monthIndex-- }, tint = if (canPrev) p.ink else p.line)
             Text(
                 "${month.year}년 ${month.monthValue}월",
                 style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f),
             )
-            IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, tint = if (canNext) p.ink else p.paper3)
+            IconAction(AppIcons.ChevronRight, "다음 달", { if (canNext) monthIndex++ }, tint = if (canNext) p.ink else p.line)
         }
         MonthGrid(month, today, progress, LocalDate.ofEpochDay(selected)) { selected = it.toEpochDay() }
         Row(
@@ -142,7 +142,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData) {
             Legend(1f, "다 먹음"); Legend(0.5f, "일부"); Legend(0f, "못 먹음")
         }
         Spacer(Modifier.height(8.dp))
-        Rule(Modifier.padding(horizontal = ScreenPad))
+        SectionGap()
         DayDetail(vm, data, LocalDate.ofEpochDay(selected), filter)
         Spacer(Modifier.height(32.dp))
     }
@@ -234,7 +234,7 @@ private fun DayCell(d: LocalDate, pr: Progress?, isToday: Boolean, isSelected: B
             "${d.dayOfMonth}",
             style = if (isToday) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
             color = when {
-                future -> p.paper3
+                future -> p.ink4
                 rate != null && rate >= 1f -> p.onAccent
                 rate == null -> p.ink3
                 else -> p.ink

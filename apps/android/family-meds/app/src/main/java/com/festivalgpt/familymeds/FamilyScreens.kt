@@ -26,8 +26,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,15 +38,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-private val ICONS = listOf("", "👩", "👨", "👵", "👴", "👧", "👦", "👶", "🧑", "🐶", "🐱", "🌱")
 
 @Composable
 fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit, onAddMember: () -> Unit) {
@@ -60,6 +58,7 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
     ) {
         ScreenTitle("가족", sub = "누가 무엇을 먹는지")
         FamilyShareSection(vm, data)
+        SectionLabel("구성원 ${data.members.size}명")
         if (data.members.isEmpty()) {
             Text(
                 "아직 등록한 가족이 없어요. 나부터 추가해 보세요.",
@@ -68,7 +67,6 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
             )
         }
         data.members.forEachIndexed { i, m ->
-            if (i > 0) Rule(Modifier.padding(start = ScreenPad + 60.dp, end = ScreenPad))
             val meds = data.meds.filter { it.memberId == m.id && !it.archived }
             Row(
                 Modifier
@@ -81,25 +79,37 @@ fun FamilyScreen(vm: AppViewModel, data: AppData, onOpenMember: (String) -> Unit
                 Avatar(m, 48.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(m.name, style = MaterialTheme.typography.titleLarge)
+                    Text(m.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     Text(
                         if (meds.isEmpty()) "등록한 약·영양제 없음" else meds.joinToString(", ") { it.name },
                         style = MaterialTheme.typography.bodyMedium, color = p.ink3,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Icon(AppIcons.ChevronRight, null, tint = p.ink3)
+                Icon(AppIcons.ChevronRight, null, tint = p.ink4)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        SecondaryButton(
-            "가족 추가", onAddMember,
+        Row(
             Modifier
-                .padding(horizontal = ScreenPad)
-                .fillMaxWidth(),
-            icon = AppIcons.PersonAdd,
-        )
-        Spacer(Modifier.height(24.dp))
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .clickable(role = Role.Button, onClick = onAddMember)
+                .padding(horizontal = ScreenPad, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(p.accentSoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(AppIcons.PersonAdd, null, tint = p.accentText, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Text("가족 추가", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = p.accentText)
+        }
+        Spacer(Modifier.height(16.dp))
         Text(
             if (data.family != null) "가족 공유 중이라 여기서 고친 내용은 가족 모두의 휴대폰에 바로 반영돼요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요."
             else "한 휴대폰에서 가족 모두의 약을 함께 관리해요. 부모님이 직접 쓰신다면 설정에서 큰 글씨 모드를 켜 보세요.",
@@ -119,16 +129,17 @@ fun MemberPage(
     val p = pal()
     val m = data.members.firstOrNull { it.id == memberId } ?: return
     val meds = data.meds.filter { it.memberId == m.id && !it.archived }
+    val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
-        SubTopBar(m.name, onBack) {
-            IconAction(AppIcons.Pencil, "${m.name} 정보 고치기", { onEditMember(m.id) })
+        SubTopBar(m.name, onBack, divider = scroll.value > 0) {
+            TextAction("정보 수정", { onEditMember(m.id) }, color = p.ink2)
         }
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
         ) {
-            Row(Modifier.padding(horizontal = ScreenPad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = ScreenPad, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(m, 64.dp)
                 Spacer(Modifier.width(16.dp))
                 Column {
@@ -137,8 +148,10 @@ fun MemberPage(
                 }
             }
             Spacer(Modifier.height(12.dp))
+            SectionGap()
+            SectionLabel("약·영양제")
             meds.forEachIndexed { i, med ->
-                Rule(Modifier.padding(horizontal = ScreenPad))
+                if (i > 0) Rule(Modifier.padding(horizontal = ScreenPad))
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -157,7 +170,7 @@ fun MemberPage(
                         Text("${daysLabel(med.days)} · $times", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
                         if (med.memo.isNotBlank()) Text(med.memo, style = MaterialTheme.typography.bodySmall, color = p.ink3)
                     }
-                    Icon(AppIcons.ChevronRight, null, tint = p.ink3)
+                    Icon(AppIcons.ChevronRight, null, tint = p.ink4)
                 }
             }
             if (meds.isEmpty()) {
@@ -179,15 +192,6 @@ fun MemberPage(
     }
 }
 
-@Composable
-internal fun fieldColors() = pal().let { p ->
-    OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = p.accent, unfocusedBorderColor = p.rule, cursorColor = p.accent,
-        focusedLabelColor = p.accent, unfocusedLabelColor = p.ink3,
-        focusedContainerColor = p.paper, unfocusedContainerColor = p.paper,
-    )
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemberEditor(
@@ -198,70 +202,69 @@ fun MemberEditor(
     val existing = data.members.firstOrNull { it.id == memberId }
     var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
     var color by rememberSaveable { mutableIntStateOf(existing?.color ?: (data.members.size % LightPalette.members.size)) }
-    var icon by rememberSaveable { mutableStateOf(existing?.icon ?: "") }
+    var icon by rememberSaveable { mutableStateOf(AvatarKind.normalize(existing?.icon)) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val preview = Member(existing?.id ?: "", name.trim(), color, icon)
+    val scroll = rememberScrollState()
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        SubTopBar(if (existing == null) "가족 추가" else "가족 정보", onClose) {
-            if (existing != null) IconAction(AppIcons.Trash, "삭제", { confirmDelete = true }, tint = p.danger)
+        SubTopBar(if (existing == null) "가족 추가" else "가족 정보", onClose, divider = scroll.value > 0) {
+            if (existing != null) TextAction("삭제", { confirmDelete = true }, color = p.danger)
         }
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = ScreenPad)
         ) {
-            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Avatar(preview.copy(name = name.trim().ifBlank { "?" }), 88.dp)
+            // 미리보기는 이름 칸 옆에 작게: 위쪽에 큰 원을 두면 스크롤할 때 잘려 보였다(v0.4 피드백)
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Avatar(preview.copy(name = name.trim().ifBlank { "?" }), 64.dp)
+                Spacer(Modifier.width(16.dp))
+                AppTextField(
+                    value = name, onValueChange = { name = it.take(12) },
+                    label = "이름 또는 호칭",
+                    placeholder = "예: 엄마, 아들, 나",
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    modifier = Modifier.weight(1f),
+                )
             }
-            OutlinedTextField(
-                value = name, onValueChange = { name = it.take(12) },
-                label = { Text("이름 또는 호칭") },
-                placeholder = { Text("예: 엄마, 아들, 나") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(24.dp))
-            Text("색", style = MaterialTheme.typography.labelLarge, color = p.ink3)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                p.members.forEachIndexed { i, c ->
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(role = Role.RadioButton) { color = i }
-                            .semantics { contentDescription = "색 ${i + 1}" }
-                            .then(if (color == i) Modifier.border(3.dp, p.ink, CircleShape) else Modifier)
-                            .padding(6.dp)
-                            .clip(CircleShape)
-                            .background(c)
-                    )
+
+            EditorLabel("얼굴")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AvatarChoice(
+                    label = "글자", selected = icon.isEmpty(), onClick = { icon = "" },
+                ) {
+                    Avatar(Member("", name.trim().ifBlank { "가" }, color, ""), 52.dp)
+                }
+                AvatarKind.entries.forEach { k ->
+                    AvatarChoice(label = k.label, selected = icon == k.id, onClick = { icon = k.id }) {
+                        Avatar(Member("", k.label, color, k.id), 52.dp)
+                    }
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            Text("얼굴", style = MaterialTheme.typography.labelLarge, color = p.ink3)
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ICONS.forEach { e ->
-                    val sel = icon == e
+
+            EditorLabel("색")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                p.members.forEachIndexed { i, c ->
+                    val sel = color == i
                     Box(
                         Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (sel) p.memberSoft(color) else p.paper2)
-                            .then(if (sel) Modifier.border(2.dp, p.member(color), RoundedCornerShape(14.dp)) else Modifier)
-                            .clickable(role = Role.RadioButton) { icon = e },
+                            .clip(CircleShape)
+                            .clickable(role = Role.RadioButton) { color = i }
+                            .semantics { contentDescription = "색 ${i + 1}"; selected = sel },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (e.isEmpty()) {
-                            Text(name.trim().take(1).ifBlank { "가" }, style = MaterialTheme.typography.titleMedium, color = p.member(color))
-                        } else {
-                            Text(e, fontSize = 24.sp)
+                        Box(
+                            Modifier
+                                .size(if (sel) 44.dp else 40.dp)
+                                .clip(CircleShape)
+                                .background(c),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (sel) Icon(AppIcons.Check, null, tint = p.face, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -271,7 +274,7 @@ fun MemberEditor(
         PrimaryButton(
             "저장", {
                 val id = existing?.id ?: AppViewModel.newId()
-                vm.saveMember(Member(id, name.trim(), color, icon))
+                vm.saveMember(Member(id, name.trim(), color, AvatarKind.normalize(icon)))
                 onSaved(id, existing == null)
             },
             Modifier
@@ -317,26 +320,25 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
+        val scroll = rememberScrollState()
         SubTopBar(
             if (existing == null) "${member?.name ?: ""} · 약·영양제 추가" else "${member?.name ?: ""} · ${existing.name}",
             onClose,
+            divider = scroll.value > 0,
         ) {
-            if (existing != null) IconAction(AppIcons.Trash, "삭제", { confirmDelete = true }, tint = p.danger)
+            if (existing != null) TextAction("빼기", { confirmDelete = true }, color = p.danger)
         }
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = ScreenPad)
         ) {
-            OutlinedTextField(
+            AppTextField(
                 value = name, onValueChange = { name = it.take(24) },
-                label = { Text("이름") },
-                placeholder = { Text("예: 비타민 C") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = fieldColors(),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                label = "이름",
+                placeholder = "예: 비타민 C",
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
             if (existing == null) {
                 Spacer(Modifier.height(10.dp))
@@ -350,12 +352,9 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 AMOUNT_SUGGEST.forEach { s -> Chip(s, amount == s, { amount = if (amount == s) "" else s }) }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            AppTextField(
                 value = amount, onValueChange = { amount = it.take(12) },
-                label = { Text("직접 적기") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = fieldColors(),
+                placeholder = "직접 적기 (예: 반 알)",
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -371,8 +370,8 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 Row(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .border(1.dp, p.rule, RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, p.line, RoundedCornerShape(10.dp))
                         .clickable(role = Role.Button) { picking = true }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -396,7 +395,7 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                         Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (on) p.accent else p.paper2)
                             .clickable(role = Role.Checkbox) { days = days xor dayBit(d) },
                         contentAlignment = Alignment.Center,
@@ -417,13 +416,9 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
                 MEMO_SUGGEST.forEach { s -> Chip(s, memo == s, { memo = if (memo == s) "" else s }) }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            AppTextField(
                 value = memo, onValueChange = { memo = it.take(40) },
-                label = { Text("직접 적기") },
-                placeholder = { Text("예: 우유와 함께") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge,
-                colors = fieldColors(),
+                placeholder = "직접 적기 (예: 우유와 함께)",
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(24.dp))
@@ -482,7 +477,37 @@ fun MedEditor(vm: AppViewModel, data: AppData, memberId: String, medId: String?,
 private fun EditorLabel(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleSmall,
+        color = pal().ink2,
         modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
     )
+}
+
+/** 얼굴 고르기 한 칸: 그림 + 아래 이름. 고르면 초록 고리. */
+@Composable
+private fun AvatarChoice(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val p = pal()
+    // 큰 글씨에서도 '할아버지'가 잘리지 않게 칸을 넓힌다
+    val cell = if (LocalBigText.current) 92.dp else 68.dp
+    Column(
+        Modifier
+            .width(cell)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .semantics(mergeDescendants = true) { this.selected = selected; contentDescription = label }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(60.dp)
+                .then(if (selected) Modifier.border(2.dp, p.accent, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label, style = MaterialTheme.typography.labelMedium,
+            color = if (selected) p.accentText else p.ink3, maxLines = 1, softWrap = false,
+        )
+    }
 }

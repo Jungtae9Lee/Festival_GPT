@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -155,7 +157,7 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
             Tab.entries.forEach { t ->
@@ -165,17 +167,11 @@ private fun BottomBar(current: Tab, onSelect: (Tab) -> Unit) {
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(role = Role.Tab) { onSelect(t) }
-                        .padding(vertical = 6.dp),
+                        .semantics { selected = sel }
+                        .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (sel) p.accentSoft else p.paper)
-                            .padding(horizontal = 18.dp, vertical = 4.dp)
-                    ) {
-                        Icon(t.icon, null, tint = if (sel) p.accent else p.ink3, modifier = Modifier.size(24.dp))
-                    }
+                    Icon(t.icon, null, tint = if (sel) p.ink else p.ink3, modifier = Modifier.size(26.dp))
                     Spacer(Modifier.height(2.dp))
                     Text(
                         t.label,

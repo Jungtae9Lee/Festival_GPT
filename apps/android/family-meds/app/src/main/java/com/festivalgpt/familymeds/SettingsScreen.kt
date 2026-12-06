@@ -48,7 +48,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             s.bigText,
         ) { v -> vm.setSettings { it.copy(bigText = v) } }
 
-        Rule(Modifier.padding(horizontal = ScreenPad, vertical = 8.dp))
+        SectionGap(Modifier.padding(top = 12.dp))
         SectionLabel("알림")
         SwitchRow(
             "복용 시간 알림",
@@ -83,7 +83,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             )
         }
 
-        Rule(Modifier.padding(horizontal = ScreenPad, vertical = 8.dp))
+        SectionGap(Modifier.padding(top = 12.dp))
         SectionLabel("우리 집 시간대")
         Text(
             "약을 '아침'으로 등록하면 아래 시각에 알려요.",
@@ -100,11 +100,11 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(slot.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text(formatClock(s.slotMinute(slot)), style = MaterialTheme.typography.titleMedium, color = p.accent)
+                Text(formatClock(s.slotMinute(slot)), style = MaterialTheme.typography.titleMedium, color = p.accentText)
             }
         }
 
-        Rule(Modifier.padding(horizontal = ScreenPad, vertical = 8.dp))
+        SectionGap(Modifier.padding(top = 12.dp))
         SectionLabel("앱 정보")
         Column(Modifier.padding(horizontal = ScreenPad)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -134,7 +134,10 @@ fun SettingsScreen(vm: AppViewModel, data: AppData) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "글꼴: Pretendard (SIL Open Font License 1.1)\n가족 추가 아이콘: Google Material Symbols (Apache License 2.0)",
+                "디자인: 오마이디자인(oh-my-design.kr)에 정리된 네이버페이 디자인 시스템의 색·글자·간격을 참고했어요.\n" +
+                    "가족 얼굴 그림: 이 앱에서 직접 그린 벡터 그림이에요(외부 그림 없음, 앱과 같은 조건으로 배포).\n" +
+                    "글꼴: Pretendard (SIL Open Font License 1.1)\n" +
+                    "가족 추가 아이콘: Google Material Symbols (Apache License 2.0)",
                 style = MaterialTheme.typography.bodySmall, color = p.ink3,
             )
             Spacer(Modifier.height(32.dp))
@@ -170,7 +173,7 @@ private fun PermissionRow(title: String, granted: Boolean, why: String, action: 
         }
         if (!granted) {
             Spacer(Modifier.width(12.dp))
-            SecondaryButton(action, onClick)
+            SmallButton(action, onClick)
         }
     }
 }

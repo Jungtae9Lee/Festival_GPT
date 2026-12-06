@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.core.graphics.PathParser
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.foundation.Image
@@ -92,11 +93,15 @@ fun renderShareCard(ctx: Context, data: AppData, date: LocalDate): Bitmap {
         val cy = y + 40f
         paint.color = p.memberSoft(m.color).toArgb()
         c.drawCircle(cx, cy, 40f, paint)
-        val glyph = m.icon.ifBlank { m.name.take(1) }
-        paint.typeface = bold; paint.textSize = if (m.icon.isBlank()) 36f else 42f
-        paint.color = p.member(m.color).toArgb(); paint.textAlign = Paint.Align.CENTER
-        c.drawText(glyph, cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
-        paint.textAlign = Paint.Align.LEFT
+        val kind = AvatarKind.of(m.icon)
+        if (kind != null) {
+            drawAvatarArt(c, kind, cx, cy, 40f, p.member(m.color).toArgb(), p.face.toArgb())
+        } else {
+            paint.typeface = bold; paint.textSize = 36f
+            paint.color = p.member(m.color).toArgb(); paint.textAlign = Paint.Align.CENTER
+            c.drawText(m.name.take(1), cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+            paint.textAlign = Paint.Align.LEFT
+        }
 
         paint.typeface = bold; paint.textSize = 46f; paint.color = p.ink.toArgb()
         c.drawText(m.name, pad + 104f, cy + 16f, paint)
@@ -181,7 +186,7 @@ fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
         Column(
             Modifier
                 .padding(16.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(p.paper)
                 .padding(20.dp)
         ) {
@@ -207,10 +212,39 @@ fun ShareDialog(data: AppData, date: LocalDate, onDismiss: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             PrimaryButton("이미지로 보내기", { shareImage(ctx, bmp); onDismiss() }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("글로 보내기", { shareTextOnly(ctx, text); onDismiss() }, Modifier.weight(1f))
-                SecondaryButton("닫기", onDismiss, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextAction("글로 보내기", { shareTextOnly(ctx, text); onDismiss() }, color = p.accentText)
+                TextAction("닫기", onDismiss)
             }
         }
     }
+}
+
+/** 공유 이미지에 가족 얼굴 그림을 그린다(화면의 [AvatarArtwork]와 같은 경로·같은 두 색). 동그라미 바탕은 부르는 쪽이 깐다. */
+internal fun drawAvatarArt(c: Canvas, kind: AvatarKind, cx: Float, cy: Float, radius: Float, main: Int, face: Int) {
+    val k = radius * 2f / AvatarArt.VIEWPORT
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = AvatarArt.STROKE
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    val save = c.save()
+    // 바탕 동그라미 밖으로 나가는 몸통은 잘라 낸다
+    val clip = android.graphics.Path().apply { addCircle(cx, cy, radius, android.graphics.Path.Direction.CW) }
+    c.clipPath(clip)
+    c.translate(cx - radius, cy - radius)
+    c.scale(k, k)
+    kind.layers.forEach { layer ->
+        val path = PathParser.createPathFromPathData(layer.d)
+        when (layer.paint) {
+            AvatarPaint.MAIN -> { fill.color = main; c.drawPath(path, fill) }
+            AvatarPaint.FACE_OUTLINED -> {
+                fill.color = face; c.drawPath(path, fill)
+                stroke.color = main; c.drawPath(path, stroke)
+            }
+            AvatarPaint.LINE -> { stroke.color = main; c.drawPath(path, stroke) }
+            AvatarPaint.FACE_LINE -> { stroke.color = face; c.drawPath(path, stroke) }
+        }
+    }
+    c.restoreToCount(save)
 }

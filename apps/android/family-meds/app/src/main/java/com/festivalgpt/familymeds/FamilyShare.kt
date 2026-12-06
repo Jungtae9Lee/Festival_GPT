@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -85,9 +84,9 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
             .padding(horizontal = ScreenPad)
             .padding(bottom = 16.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(p.paper2)
-            .padding(16.dp)
+            .padding(horizontal = 18.dp, vertical = 18.dp)
     ) {
         val fam = data.family
         when {
@@ -108,9 +107,10 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
                     style = MaterialTheme.typography.bodyMedium, color = p.ink2,
                 )
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton("가족 공유 시작", { dialog = "start" }, Modifier.weight(1f), enabled = !busy && data.members.isNotEmpty())
-                    SecondaryButton("코드로 참여", { dialog = "join" }, Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    TextAction("코드로 참여", { dialog = "join" }, color = p.accentText)
                 }
                 if (data.members.isEmpty()) {
                     Spacer(Modifier.height(6.dp))
@@ -144,16 +144,17 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
                         if (me != null) "이 휴대폰은 ${me.name}" else "이 휴대폰은 누구 것인가요?",
                         style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f),
                     )
-                    Text("바꾸기", style = MaterialTheme.typography.labelLarge, color = p.accent)
+                    Text("바꾸기", style = MaterialTheme.typography.labelLarge, color = p.accentText)
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(
                         "초대 코드 만들기",
                         { vm.createInvite({ message = it }) { invite = it } },
                         Modifier.weight(1f), enabled = !busy,
                     )
-                    SecondaryButton("공유 끄기", { dialog = "leave" }, Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    TextAction("공유 끄기", { dialog = "leave" })
                 }
             }
         }
@@ -179,8 +180,9 @@ fun FamilyShareSection(vm: AppViewModel, data: AppData) {
         AlertDialog(
             onDismissRequest = { message = null },
             containerColor = p.paper,
+            shape = RoundedCornerShape(16.dp),
             text = { Text(m, style = MaterialTheme.typography.bodyLarge, color = p.ink2) },
-            confirmButton = { TextButton({ message = null }) { Text("확인", color = p.accent) } },
+            confirmButton = { TextButton({ message = null }) { Text("확인", color = p.accentText) } },
         )
     }
 }
@@ -194,6 +196,7 @@ private fun StartFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Uni
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = p.paper,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("가족 공유 시작", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -203,9 +206,9 @@ private fun StartFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Uni
                     style = MaterialTheme.typography.bodyMedium, color = p.ink2,
                 )
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it.take(30) }, singleLine = true,
-                    label = { Text("가족 이름") }, colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
+                AppTextField(
+                    value = name, onValueChange = { name = it.take(30) },
+                    label = "가족 이름", modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
                 Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleSmall)
@@ -215,13 +218,13 @@ private fun StartFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Uni
                 }
                 if (busy) {
                     Spacer(Modifier.height(12.dp))
-                    Text("옮기는 중…", style = MaterialTheme.typography.bodyMedium, color = p.accent)
+                    Text("옮기는 중…", style = MaterialTheme.typography.bodyMedium, color = p.accentText)
                 }
             }
         },
         confirmButton = {
             TextButton({ onStart(name.trim().ifBlank { "우리 가족" }, me) }, enabled = !busy && me != null) {
-                Text("시작", style = MaterialTheme.typography.labelLarge, color = if (me != null) p.accent else p.ink3)
+                Text("시작", style = MaterialTheme.typography.labelLarge, color = if (me != null) p.accentText else p.ink4)
             }
         },
         dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("취소", color = p.ink2) } },
@@ -237,18 +240,18 @@ private fun JoinFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Unit
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = p.paper,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("초대 코드로 참여", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
                 Text("가족에게 받은 6자리 코드를 넣어 주세요.", style = MaterialTheme.typography.bodyMedium, color = p.ink2)
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
+                AppTextField(
                     value = code,
                     onValueChange = { v -> code = v.uppercase().filter { it.isLetterOrDigit() }.take(InviteCode.LENGTH); error = null },
-                    singleLine = true,
+                    label = "초대 코드",
                     textStyle = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 6.sp, textAlign = TextAlign.Center),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
-                    colors = fieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let {
@@ -264,13 +267,13 @@ private fun JoinFamilyDialog(data: AppData, busy: Boolean, onDismiss: () -> Unit
                 }
                 if (busy) {
                     Spacer(Modifier.height(8.dp))
-                    Text("확인하는 중…", style = MaterialTheme.typography.bodyMedium, color = p.accent)
+                    Text("확인하는 중…", style = MaterialTheme.typography.bodyMedium, color = p.accentText)
                 }
             }
         },
         confirmButton = {
             TextButton({ onJoin(code) { error = it } }, enabled = valid && !busy) {
-                Text("참여", style = MaterialTheme.typography.labelLarge, color = if (valid) p.accent else p.ink3)
+                Text("참여", style = MaterialTheme.typography.labelLarge, color = if (valid) p.accentText else p.ink4)
             }
         },
         dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("취소", color = p.ink2) } },
@@ -284,6 +287,7 @@ fun WhoAmIDialog(data: AppData, onDismiss: () -> Unit, onPick: (String?) -> Unit
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.paper,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("이 휴대폰은 누구 것인가요?", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column {
@@ -323,6 +327,7 @@ private fun InviteDialog(invite: Cloud.Invite, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = p.paper,
+        shape = RoundedCornerShape(16.dp),
         title = { Text("가족 초대 코드", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -344,7 +349,7 @@ private fun InviteDialog(invite: Cloud.Invite, onDismiss: () -> Unit) {
                 )
             }
         },
-        confirmButton = { TextButton({ shareInvite(ctx, invite) }) { Text("코드 보내기", color = p.accent) } },
+        confirmButton = { TextButton({ shareInvite(ctx, invite) }) { Text("코드 보내기", color = p.accentText) } },
         dismissButton = { TextButton(onDismiss) { Text("닫기", color = p.ink2) } },
     )
 }

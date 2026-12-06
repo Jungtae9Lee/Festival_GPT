@@ -206,9 +206,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         fun sampleData(d: AppData, now: LocalDate): AppData {
         val start = now.minusDays(20).toEpochDay()
-        val me = Member(newId(), "나", 1, "")
-        val mom = Member(newId(), "엄마", 0, "")
-        val son = Member(newId(), "아들", 4, "")
+        val me = Member(newId(), "나", 1, AvatarKind.PERSON.id)
+        val mom = Member(newId(), "엄마", 0, AvatarKind.MOM.id)
+        val son = Member(newId(), "아들", 2, AvatarKind.SON.id)
         val withMeds = d.copy(
             members = listOf(me, mom, son),
             meds = listOf(
