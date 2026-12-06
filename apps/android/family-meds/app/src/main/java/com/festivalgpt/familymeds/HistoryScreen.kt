@@ -81,7 +81,7 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
         selected = dayInMonth(LocalDate.ofEpochDay(selected), m, today, firstDay).toEpochDay()
     }
 
-    TabPage(title = "기록", sub = "날마다 얼마나 챙겼는지 봐요") {
+    TabPage(title = "기록") {
         // (round3 P2-2) 가족 기록을 처음 받기 전에는 '기록 없음'·'약 등록' 대신 받는 상태를
         if (data.family?.loaded == false) {
             item(key = "loading") { FamilyLoading(vm, data) }
@@ -134,16 +134,10 @@ fun HistoryScreen(vm: AppViewModel, data: AppData, onAddMeds: () -> Unit = {}) {
                         Text(monthRate?.let { "${(it * 100).toInt()}%" } ?: "-", style = MaterialTheme.typography.headlineMedium)
                     }
                 }
-                // 큰 글자에서는 두 숫자를 위아래로
-                if (LocalBigText.current) {
-                    streakBlock(Modifier)
-                    Spacer(Modifier.height(Space.l))
-                    rateBlock(Modifier)
-                } else {
-                    Row(verticalAlignment = Alignment.Top) {
-                        streakBlock(Modifier.weight(1f))
-                        rateBlock(Modifier.weight(1f))
-                    }
+                // (v0.9.7) 큰 글자에서도 두 숫자를 한 줄에 반반으로 나란히
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
+                    streakBlock(Modifier.weight(1f))
+                    rateBlock(Modifier.weight(1f))
                 }
             }
             Text(

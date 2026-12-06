@@ -90,8 +90,8 @@ fun TodayScreen(
     var jumpNote by remember { mutableStateOf("") }
     Box(Modifier.size(1.dp).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = jumpNote })
     TabPage(
-        title = "오늘 챙길 것",
-        sub = dateTitle(today),
+        // (v0.9.7) '오늘 챙길 것' 제목 없이 오늘 날짜를 큰 제목으로
+        title = dateTitle(today),
         state = listState,
         info = pageInfo,
         // (round2) 보낼 약이 없으면 보내기 버튼을 두지 않는다
